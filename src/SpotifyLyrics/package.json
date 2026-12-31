@@ -1,7 +1,7 @@
 {
   "id": "com.bytevalley.spotify.lyrics",
   "name": "Spotify 歌词增强",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "author": "ByteValley",
   "section": "Apps",
   "app": "com.spotify.client",
@@ -20,13 +20,36 @@
       ]
     },
     {
+      "key": "fullscreenEntry",
+      "title": "应用内歌词页与简繁控件（试验性）",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "secondaryLine",
+      "title": "双行显示的下行内容",
+      "kind": "choice",
+      "default": "歌词 + 发音与译文",
+      "options": [
+        "歌词 + 发音与译文",
+        "仅歌词原文",
+        "仅发音与译文"
+      ]
+    },
+    {
+      "key": "nativeAdapter",
+      "title": "同时改写 Spotify 原生歌词文字（试验性，默认关闭）",
+      "kind": "switch",
+      "default": false
+    },
+    {
       "key": "n1",
-      "title": "双行：上面原文，下面发音和译文。歌手行、标题行：全部放在那一行。通知：只在 Spotify 处于后台且已有通知权限时可见。",
+      "title": "双行模式下标题行显示歌词；下行默认也包含歌词原文，可改为仅歌词或仅发音与译文。通知模式使用原文与发音/译文两段文本。应用内歌词页从卡片上的全屏入口或浮动歌词按钮打开。",
       "kind": "note"
     },
     {
       "key": "translate",
-      "title": "翻译成",
+      "title": "翻译 / 简繁转换目标",
       "kind": "choice",
       "default": "简体中文",
       "options": [
@@ -46,7 +69,7 @@
     },
     {
       "key": "script",
-      "title": "中文歌词字形",
+      "title": "翻译目标为非中文或关闭时，原文中文字形",
       "kind": "choice",
       "default": "原样",
       "options": [

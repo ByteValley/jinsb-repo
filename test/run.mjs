@@ -6,7 +6,7 @@ const b64 = s => Buffer.from(s).toString('base64'); const wait = ms => new Promi
 const LRC0 = '[00:00.00]作词 : 某人\n[00:01.00]line one\n[00:30.00]line two', TR0 = '[00:01.00]第一行\n[00:30.00]第二行';
 const disk = {};
 function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LRC0, TR = TR0, language = '国语' }) {
-  const P = { display: '歌手行', sources: 'qq+netease+kugou+lrclib', translate: '简体中文', machine: true, script: '原样', sound: '自动识别', offline: true, offset: 0, debug: false, ...prefs };
+  const P = { display: '歌手行', secondaryLine: '仅发音与译文', sources: 'qq+netease+kugou+lrclib', translate: '简体中文', machine: true, script: '原样', sound: '自动识别', offline: true, offset: 0, debug: false, ...prefs };
   const S = { writes: [], notes: [], urls: [], info: null, P }; const timers = []; let hooked; if (!keep) for (const k in disk) delete disk[k];
   const answer = u => { S.urls.push(decodeURIComponent(u));
     if (u.includes('smartbox')) return { data: { song: { itemlist: hits.qq ? [{ id: '1', mid: 'm', ...hits.qq }] : [] } } };
@@ -27,8 +27,8 @@ function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LR
     UNMutableNotificationContent: { alloc: () => ({ init: note }) },
     UNNotificationRequest: { requestWithIdentifier_content_trigger_: (i, c) => c },
     UNUserNotificationCenter: { currentNotificationCenter: () => ({ addNotificationRequest_withCompletionHandler_: r => S.notes.push(r.b), removeDeliveredNotificationsWithIdentifiers_() {} }) } };
-  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge})", { cls: n => C[n] || null, hook: (c, s, f) => hooked = f, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
-    onPrefs: f => S.prefs = f, onSwitch: f => S.toggle = f, after: (s, f) => { setTimeout(f, s * 1000 / 10); }, every: (s, f) => { timers.push(setInterval(f, s * 1000 / 10)); }, encodeURIComponent, decodeURIComponent });
+  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture})", { cls: n => C[n] || null, hook: (c, s, f) => hooked = f, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
+    onPrefs: f => { const previous = S.prefs; S.prefs = () => { if (previous) previous(); f(); }; }, onSwitch: f => { const previous = S.toggle; S.toggle = on => { if (previous) previous(on); f(on); }; }, after: (s, f) => { setTimeout(f, s * 1000 / 10); }, every: (s, f) => { timers.push(setInterval(f, s * 1000 / 10)); }, encodeURIComponent, decodeURIComponent });
   S.play = (title, artist, duration, e = 5, r = 1) => center.setNowPlayingInfo_({ title, artist, playbackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: e, MPNowPlayingInfoPropertyPlaybackRate: r });
   S.stop = () => timers.forEach(clearInterval); return S;
 }
@@ -52,12 +52,12 @@ assert.equal(s.info.artist, 'line one / 第一行'); s.stop(); console.log('ok �
 
 const one = (...a) => a.map((x, i) => `[00:0${i + 1}.00]${x}`).join('\n');
 async function show(o) { const s = start({ hits: { qq: { name: 'A', singer: 'X' }, kugou: { hash: 'h', songname: 'A', singername: 'X', duration: 100 } }, TR: '', ...o, prefs: { display: '双行', ...o.prefs } }); s.play('A', 'X', 100, 1.5); await wait(400); s.stop(); return [s.info.title, s.info.artist, s]; }
-let r = await show({ LRC: one('今天天氣很好', '我們去海邊'), language: '粤语' }); assert.deepEqual(r.slice(0, 2), ['今天天氣很好', 'gam1 tin1 tin1 hei3 han2 hou2']); console.log('ok 粤语（书面语，按曲库语种）', r[1]);
+let r = await show({ LRC: one('今天天氣很好', '我們去海邊'), language: '粤语' }); assert.deepEqual(r.slice(0, 2), ['今天天气很好', 'gam1 tin1 tin1 hei3 han2 hou2']); console.log('ok 粤语（书面语，按曲库语种）', r[1]);
 r = await show({ LRC: one('今仔日天氣真好', '阮欲去海邊'), language: '闽南语' }); assert.match(r[1], /kin á ji̍t thinn khì tsin hó/); console.log('ok 闽南语', r[1]);
 let sim = await show({ LRC: one('今仔日天气真好', '阮欲去海边'), language: '闽南语' }); assert.equal(sim[1], r[1]); console.log('ok 闽南语简体同音');
-r = await show({ LRC: one('头发乱了', '日历后面'), prefs: { script: '繁体' } }); assert.deepEqual(r.slice(0, 2), ['頭髮亂了', 'A - X']); r = await show({ LRC: one('頭髮亂了', '日曆後面'), prefs: { script: '简体' } }); assert.equal(r[0], '头发乱了'); console.log('ok 简繁互转');
+r = await show({ LRC: one('头发乱了', '日历后面'), prefs: { script: '繁体', translate: '关闭' } }); assert.deepEqual(r.slice(0, 2), ['頭髮亂了', 'A - X']); r = await show({ LRC: one('頭髮亂了', '日曆後面'), prefs: { script: '简体', translate: '关闭' } }); assert.equal(r[0], '头发乱了'); console.log('ok 简繁互转');
 r = await show({ LRC: one('今天天氣很好', '我們去海邊'), prefs: { translate: 'English' } }); assert.equal(r[1], 'en:今天天氣很好'); r = await show({ LRC: one('the sun is up', 'and you are here'), prefs: { translate: 'English' } }); assert.equal(r[1], 'A - X'); r = await show({ LRC: one('hola amigo', 'buenos dias'), prefs: { translate: 'English' } }); assert.equal(r[1], 'en:hola amigo'); console.log('ok 中译英、英文不重复译、西语译英');
-r = await show({ LRC: one('東京', 'ありがとう') }); assert.deepEqual(r.slice(0, 2), ['東京', 'zh-CN:東京']); console.log('ok 日语歌里的纯汉字行');
+r = await show({ LRC: one('東京', 'ありがとう') }); assert.deepEqual(r.slice(0, 2), ['東京', 'zh-CN:东京']); console.log('ok 日语歌里的纯汉字行');
 r = await show({ LRC: one('hello', 'world'), TR: one('你们好', '世界'), prefs: { translate: '繁體中文' } }); assert.equal(r[1], '你們好'); assert.ok(!r[2].urls.some(u => u.includes('translate'))); console.log('ok 自带译文优先并转繁体');
 r = await show({ LRC: one('hello', 'world'), prefs: { machine: false } }); assert.equal(r[1], 'A - X'); console.log('ok 关闭机器翻译时不联网翻译');
 
@@ -74,3 +74,22 @@ s.play('A', 'X', 100); await wait(180); s.toggle(false);
 assert.equal(s.info['com.bytevalley.lyrics'], undefined);
 s.toggle(true); await wait(180); assert.equal(s.info.artist, 'line one / 第一行'); s.stop();
 console.log('ok offset、重复行、无效秒数、近邻译文、版本拒绝、重新启用');
+
+// Chinese targets convert Chinese originals locally, without requesting translation.
+r = await show({ LRC: one('測試文字轉換', '學習繁體中文'), prefs: { translate: '简体中文' } });
+assert.equal(r[0], '测试文字转换'); assert.ok(!r[2].urls.some(u => u.includes('translate')));
+r = await show({ LRC: one('测试文字转换', '学习简体中文'), prefs: { translate: '繁體中文' } });
+assert.equal(r[0], '測試文字轉換'); assert.ok(!r[2].urls.some(u => u.includes('translate')));
+console.log('ok 中文目标控制简繁双向转换，不调用机器翻译');
+s = start({ hits: {}, prefs: { translate: '关闭' } });
+s.play('A', 'X', 100, 31, 0); s.helpers.capture({title:'A', artist:'X'});
+assert.equal(s.helpers.position(),31);
+assert.equal(s.helpers.usable([{t:0,a:'alpha'},{t:0,a:'beta'}], {duration:100}), false);
+assert.equal(s.helpers.usable([{t:2,a:'alpha'},{t:30,a:'beta'}], {duration:100}), true);
+assert.equal(s.helpers.usable([{t:2,a:'alpha'},{t:120,a:'beta'}], {duration:100}), false);
+s.stop(); console.log('ok 缺少时间字段保留进度，拒绝无效时间轴');
+
+r = await show({ LRC: one('alpha', 'beta'), TR: one('第一行', '第二行'), prefs: { secondaryLine: '歌词 + 发音与译文' } });
+assert.equal(r[0], 'alpha'); assert.equal(r[1], 'alpha / 第一行');
+r = await show({ LRC: one('alpha', 'beta'), prefs: { secondaryLine: '仅歌词原文' } });
+assert.equal(r[1], 'alpha'); console.log('ok 双行下行保留原文，以及仅歌词模式');

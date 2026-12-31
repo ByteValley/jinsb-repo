@@ -1,0 +1,16 @@
+import fs from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
+const script = fs.readFileSync(new URL('../src/SpotifyLyrics/data/reader.js', import.meta.url), 'utf8');
+let fragment = '', stopped = false, removed = false, updated = 0;
+const calls = [], timers = [], switches = [];
+const window = { isHidden: () => false, windowLevel: () => 0, isKeyWindow: () => true, hash: () => 1, bounds: () => [0,0,430,932], safeAreaInsets: () => [59,0,34,0], addSubview_: () => {}, bringSubviewToFront_: () => {} };
+const web = { setOpaque_(){}, setBackgroundColor_(){}, scrollView: () => ({setBackgroundColor_(){}}), setAccessibilityLabel_(){}, loadHTMLString_baseURL_(html,base){assert.equal(base,null);assert.ok(html.includes('textContent'));const js=html.match(/<script>([\s\S]*)<\/script>/)[1];new vm.Script(js)}, URL: () => ({ fragment: () => fragment }), superview: () => window, setFrame_(frame){this.frame=frame}, isLoading: () => false, evaluateJavaScript_completionHandler_(code,callback){assert.equal(callback,null);calls.push(code)}, removeFromSuperview(){removed=true},stopLoading(){stopped=true} };
+const C={UIApplication:{sharedApplication:()=>({windows:()=>[window],applicationState:()=>0})},WKWebView:{alloc:()=>({initWithFrame_configuration_:()=>web})},WKWebViewConfiguration:{alloc:()=>({init:()=>({})})},UIColor:{clearColor:()=>({})}};
+const sandbox={cls:n=>C[n]||null,views:()=>[],active:true,pref:()=>true,base:{title:'Synthetic track',artist:'Test artist'},K:{title:'title',artist:'artist'},str:String,log(){},dbg(){},every:(s,f)=>timers.push(f),onPrefs(){},onSwitch:f=>switches.push(f),lines:[{t:1,a:'alpha',b:'示例',r:''},{t:20,a:'beta',b:'测试',r:''}],nativeFallbackRows:[],nativeChineseTarget:()=>"简体",script:s=>s,cantonese:s=>"test phonetic",hokkien:s=>"test phonetic",effectiveSound:()=>sandbox.readerSoundOverride||"自动识别",effectiveTranslate:()=> '简体中文',position:()=>12,refreshCurrentLyrics:()=>updated++,readerTargetOverride:'',nativeLanguageOverride:''};
+vm.createContext(sandbox);vm.runInContext(script+'\ninstallLyricsReader();',sandbox);
+assert.deepEqual(Array.from(web.frame),[328,758,86,38]);assert.ok(calls.some(s=>s.startsWith('reader.update(')));
+fragment='bvl=open&n=1';timers[0]();assert.deepEqual(Array.from(web.frame),[0,0,430,932]);
+fragment='bvl=target&value='+encodeURIComponent('繁體中文')+'&n=2';timers[0]();assert.equal(sandbox.readerTargetOverride,'繁體中文');assert.equal(updated,1);
+fragment='bvl=close&n=3';timers[0]();assert.deepEqual(Array.from(web.frame),[328,758,86,38]);
+sandbox.lines=[];sandbox.nativeFallbackRows=[{t:null,a:'默认原文示例',b:'',r:''}];timers[0]();assert.ok(calls.some(s=>s.includes('\"timed\":false')&&s.includes('默认原文示例')));
+switches[0](false);assert.ok(stopped&&removed);
+console.log('ok 独立歌词页离线加载、全屏/收起、目标切换、关闭清理');

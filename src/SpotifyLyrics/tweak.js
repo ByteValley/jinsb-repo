@@ -10,7 +10,9 @@ const NOTE_ID = "com.bytevalley.spotify.lyrics.now";
 let active = true, center = null;
 let base = null, baseAt = 0, elapsed = 0, rate = 0;    // Spotify 最近一次上报
 let wrote = false;                                    // 上次采集之后我们是否写回过
-let track = "", lines = [], shown = null, job = 0;
+let track = "", lines = [], rawLines = [], currentSong = null, shown = null, job = 0;
+const CACHE_REV = "3";
+let lastWriteError = "";
 const cache = new Map();
 
 const str = x => x == null ? "" : String(x);
@@ -96,6 +98,15 @@ function parse(lrc) {
     }
   }
   return out.sort((x, y) => x.t - y.t);
+}
+function usable(rows, song = {}) {
+  if (!Array.isArray(rows) || rows.length < 2) return false;
+  let previous = -1; const times = new Set();
+  for (const row of rows) {
+    if (!row || !Number.isFinite(row.t) || row.t < 0 || row.t < previous || typeof row.a !== "string") return false;
+    previous = row.t; if (row.a.trim()) times.add(row.t);
+  }
+  return times.size >= 2 && !(song.duration > 0 && previous > song.duration + 5);
 }
 function merge(lrc, translation, roma) {
   const other = parse(translation).filter(r => r.text && r.text !== "//"), sound = parse(roma).filter(r => r.text && r.text !== "//");
@@ -216,7 +227,7 @@ async function translate(texts, to) {
 // ---------- 发音 ----------
 const DIALECTS = { "闽南语": /[毋袂佇伫恁佮攏拢閣阁媠厝阮]|按怎|啥物|囡仔|查某|遮爾|遮尔|這馬|这马/g, "粤语": /[嘅咗唔喺嚟冇佢啲嘢睇乜噉囉啰嗰哋]/g };
 async function dialectOf(song, rows) {
-  const mode = pref("sound");
+  const mode = effectiveSound();
   if (mode === "关闭") return "";
   const chinese = rows.filter(r => isChinese(r.a)).length;
   if (chinese < rows.filter(r => r.a).length * 0.3) return "";
@@ -246,7 +257,7 @@ function cantonese(s) { return globalThis.ToJyutping.getJyutpingText(s); }
 
 // 给歌词补上译文、简繁和发音。
 async function enrich(song, rows) {
-  const dialect = await dialectOf(song, rows), to = TARGETS[pref("translate")] || "", japanese = isJapanese(rows);
+  const dialect = await dialectOf(song, rows), to = TARGETS[effectiveTranslate()] || "", japanese = isJapanese(rows);
   let out = rows.map(r => Object.assign({}, r));
   let want = [];
   if (to) {
@@ -255,24 +266,26 @@ async function enrich(song, rows) {
   }
   const own = to.startsWith("zh") && want.filter(r => r.b).length >= want.length * 0.3;      // 歌词源自带的译文是中文，质量也更好
   let machine = new Map();
-  if (want.length && !own && pref("machine")) machine = await translate(want.map(r => r.a), to);
+  const missing = want.filter(r => !own || !r.b);
+  if (missing.length && pref("machine")) machine = await translate(missing.map(r => r.a), to);
   const chosen = new Set(want);
+  const chineseTarget = to === "zh-CN" ? "简体" : to === "zh-TW" ? "繁体" : "";
   out = out.map(r => ({ t: r.t,
-    a: japanese ? r.a : script(r.a, pref("script")),
-    b: !chosen.has(r) ? "" : own ? script(r.b, to === "zh-TW" ? "繁体" : "简体") : machine.get(r.a) || "",
+    a: japanese ? r.a : script(r.a, chineseTarget || pref("script")),
+    b: !chosen.has(r) ? "" : own && r.b ? script(r.b, to === "zh-TW" ? "繁体" : "简体") : script(machine.get(r.a) || "", chineseTarget || "原样"),
     r: !dialect || !isChinese(r.a) ? "" : r.r || (dialect === "粤语" ? cantonese(r.a) : hokkien(r.a)) }));
   dbg("译文 " + out.filter(r => r.b).length + " 行" + (want.length && !own ? "（机器翻译）" : "") + "，发音 " + (dialect ? dialect + " " + out.filter(r => r.r).length + " 行" : "不需要"));
-  out.partial = want.length > 0 && !own && !!pref("machine") && !machine.size;      // 机器翻译没成功的不保存，下次再试
+  out.partial = !!pref("machine") && missing.some(r => !machine.get(r.a));      // 机器翻译没成功的不保存，下次再试
   return out;
 }
 
 // ---------- 离线保存：最近 100 首，存在 Spotify 自己的数据里 ----------
 let box = null;
 const store = () => box || (box = cls("NSUserDefaults").alloc().initWithSuiteName_("com.bytevalley.lyrics"));
-const saveKey = key => settings() + "|" + key;
-function saved(key) {
+const saveKey = key => CACHE_REV + "|" + settings() + "|" + key;
+function saved(key, song) {
   if (!pref("offline")) return null;
-  try { const s = store().stringForKey_(saveKey(key)); return s ? JSON.parse(s) : null; } catch (e) { dbg("读取离线歌词出错", str(e)); return null; }
+  try { const s = store().stringForKey_(saveKey(key)); const rows = s ? JSON.parse(s) : null; return usable(rows, song) ? rows : null; } catch (e) { dbg("读取离线歌词出错", str(e)); return null; }
 }
 function save(key, rows) {
   if (!pref("offline")) return;
@@ -285,7 +298,8 @@ function save(key, rows) {
 
 async function load(song, key) {
   const mine = ++job;
-  let found = cache.get(key) || saved(key), from = "缓存";
+  let found = cache.get(key) || saved(key, song), from = "缓存";
+  if (found && !usable(found, song)) { cache.delete(key); found = null; }
   if (!found) {
     found = [];
     for (const name of str(pref("sources")).toLowerCase().split("+").map(s => s.trim()).filter(Boolean)) {
@@ -293,16 +307,19 @@ async function load(song, key) {
       try { found = await SOURCES[name](song); } catch (e) { dbg(name, "出错", str(e)); found = []; }
       if (mine !== job) return;                               // 已经切歌
       dbg(name, found.length ? found.length + " 行" : "没有匹配");
-      if (found.length && song.duration && found[found.length - 1].t > song.duration + 5) found = [];
+      if (found.length && !usable(found, song)) { dbg(name, "时间轴无效，尝试下一源"); found = []; }
       if (found.length) { from = name; break; }
     }
     if (found.length) {
+      rawLines = found.map(r => Object.assign({}, r));
       lines = found.map(r => ({ t: r.t, a: r.a, b: "", r: "" })); shown = null; tick();       // 先显示原文，译文和发音随后补上
       try { found = await enrich(song, found); } catch (e) { log("补充译文或发音出错：" + e); found = lines; found.partial = true; }
       if (mine !== job) return;
       if (!found.partial) { save(key, found); cache.set(key, found); if (cache.size > 30) cache.delete(cache.keys().next().value); } }
   }
+  if (!rawLines.length) rawLines = found.map(r => Object.assign({}, r));
   lines = found; shown = null;
+  dbg("时间轴", { count: found.length, first: found[0] ? found[0].t : null, last: found.length ? found[found.length - 1].t : null, position: position(), duration: song.duration, source: from });
   log(song.title + " - " + song.artist + "：" + (found.length ? from + "，" + found.length + " 行" : "没有找到歌词"));
   tick();
 }
@@ -324,28 +341,39 @@ function overlay(line) {
   const info = Object.assign({}, base);
   info[K.elapsed] = position();
   const mode = pref("display");
-  if (line && mode === "双行") { info[K.title] = line.a; info[K.artist] = extra(line) || str(base[K.title]) + " - " + str(base[K.artist]); }
+  if (line && mode === "双行") { info[K.title] = line.a; info[K.artist] = pref("secondaryLine") === "仅发音与译文" ? extra(line) || str(base[K.title]) + " - " + str(base[K.artist]) : pref("secondaryLine") === "仅歌词原文" ? line.a : whole(line); }
   else if (line && mode !== "通知") info[mode === "标题行" ? K.title : K.artist] = whole(line);
   info[MARK] = 1;
   return info;
 }
 
 function capture(info) {
-  base = info; baseAt = now(); wrote = false;
-  elapsed = Number(info[K.elapsed]) || 0;
-  rate = info[K.rate] == null ? 1 : Number(info[K.rate]) || 0;
-  const song = { title: str(info[K.title]), artist: str(info[K.artist]), duration: Number(info[K.duration]) || 0 };
+  const previous = base, before = previous ? position() : 0;
+  const title = info[K.title] == null ? str(previous && previous[K.title]) : str(info[K.title]);
+  const artist = info[K.artist] == null ? str(previous && previous[K.artist]) : str(info[K.artist]);
+  const same = !!previous && title === str(previous[K.title]) && artist === str(previous[K.artist]);
+  const merged = Object.assign({}, same ? previous : {}, info);
+  const explicitTime = info[K.elapsed] != null && Number.isFinite(Number(info[K.elapsed]));
+  elapsed = explicitTime ? Math.max(0, Number(info[K.elapsed])) : same ? before : 0;
+  rate = info[K.rate] == null ? same ? rate : 1 : Math.max(0, Number(info[K.rate]) || 0);
+  merged[K.title] = title; merged[K.artist] = artist;
+  merged[K.elapsed] = elapsed; merged[K.rate] = rate;
+  delete merged[MARK];
+  base = merged; baseAt = now(); wrote = false;
+  const song = { title, artist, duration: Number(merged[K.duration]) || 0 };
   const key = [song.title, song.artist, Math.round(song.duration)].join("|");
   if (key === track) return;
-  track = key; lines = []; shown = null; job++;
-  if (!song.title || !song.artist) return;                    // 广告或还没准备好
+  track = key; nativeFallbackRows = []; currentSong = song; lines = []; rawLines = []; shown = null; job++; lastWriteError = "";
+  dbg("播放采样", { timeField: explicitTime, position: elapsed, rate, duration: song.duration });
+  if (!song.title || !song.artist) return;
   song.query = plain(song.title) + " " + simple(song.artist).split(/[,&、;，]/)[0].trim();
-  after(0.3, () => { if (track === key && active) load(song, key); });       // 连续切歌时只查最后一首
+  after(0.3, () => { if (track === key && active) load(song, key); });
 }
 
 function write(line) {
-  if (!base || !center) return;
-  try { center.setNowPlayingInfo_(overlay(line)); wrote = true; } catch (e) { dbg("写回失败", str(e)); }
+  if (!base || !center) return false;
+  try { center.setNowPlayingInfo_(overlay(line)); wrote = true; lastWriteError = ""; return true; }
+  catch (e) { const message = str(e); if (message !== lastWriteError) { log("写回失败", message); lastWriteError = message; } return false; }
 }
 
 function notify(text) {
@@ -364,9 +392,8 @@ function tick() {
   if (!active || !base) return;
   const line = lineNow(), text = whole(line);
   if (text === shown) return;
-  shown = text;
-  if (pref("display") === "通知") { if (text) notify(text); else unnotify(); }
-  else write(line);
+  if (pref("display") === "通知") { if (text) notify(text); else unnotify(); shown = text; }
+  else if (write(line)) shown = text;
 }
 function restore() {
   if (wrote && base && center) {
@@ -398,7 +425,7 @@ function check() {
   } catch (e) { dbg("检查播放信息出错", str(e)); }
 }
 
-const settings = () => ["sources", "translate", "machine", "script", "sound"].map(k => str(pref(k))).join("|");
+const settings = () => ["sources", "translate", "machine", "script", "sound"].map(k => str(k === "translate" ? effectiveTranslate() : k === "sound" ? effectiveSound() : pref(k))).join("|");
 let wanted = settings(), place = pref("display");
 onPrefs(() => {
   if (pref("display") !== place) { place = pref("display"); restore(); }
@@ -411,5 +438,26 @@ onSwitch(on => {
 });
 every(1, check);
 every(0.3, tick);
+every(5, () => {
+  if (!active || !pref("debug") || !base) return;
+  const line = lineNow();
+  let matches = null;
+  try {
+    const actual = center && center.nowPlayingInfo(), expected = overlay(line);
+    matches = !!actual && actual[K.title] === expected[K.title] && actual[K.artist] === expected[K.artist];
+  } catch (e) { dbg("显示检查失败", str(e)); }
+  dbg("显示状态", { position: position(), rate, count: lines.length, first: lines[0] ? lines[0].t : null, current: line ? line.t : null, display: pref("display"), metadataMatches: matches });
+});
 check();
-log("Spotify 歌词增强已载入");
+log("Spotify 歌词增强 0.0.3 已载入");
+
+function refreshCurrentLyrics() {
+  if (!currentSong || !rawLines.length) return;
+  const mine = ++job;
+  enrich(currentSong, rawLines).then(updated => {
+    if (mine !== job || !active) return;
+    lines = updated; shown = null; tick();
+  }).catch(e => log("切换翻译目标失败", str(e)));
+}
+installNativeLyricControls();
+installLyricsReader();
