@@ -1,7 +1,7 @@
 {
   "id": "com.bytevalley.spotify.lyrics",
   "name": "Spotify 歌词增强",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "author": "ByteValley",
   "section": "Apps",
   "app": "com.spotify.client",
@@ -35,6 +35,12 @@
         "仅歌词原文",
         "仅发音与译文"
       ]
+    },
+    {
+      "key": "translationMenu",
+      "title": "原生歌词翻译入口使用固定语言菜单（试验性）",
+      "kind": "switch",
+      "default": true
     },
     {
       "key": "nativeAdapter",

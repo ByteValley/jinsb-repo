@@ -1,5 +1,7 @@
 // Original optional UIKit adapter. The independent reader supplies fullscreen.
 // Native label conversion stays opt-in; native visible text can supply a fallback.
+const lyricReaderBridge = { ready: false, request: "" };
+let nativeTranslationActive = false;
 let nativeLanguageOverride = "", readerTargetOverride = "", readerSoundOverride = "", nativeFallbackRows = [];
 const effectiveTranslate = () => readerTargetOverride || pref("translate");
 const effectiveSound = () => readerSoundOverride || pref("sound");
@@ -47,7 +49,7 @@ function installNativeLyricControls() {
   function poll() {
     if (!active || !pref("fullscreenEntry")) { clear(); return; }
     if (typeof views !== "function") return;
-    const adapt = !!pref("nativeAdapter");
+    const adapt = !!pref("nativeAdapter") || nativeTranslationActive;
     if (!adapt && lines.length) { clear(); return; }
     try {
       const app = cls("UIApplication");
@@ -55,7 +57,7 @@ function installNativeLyricControls() {
       for (const [key, e] of entries) if (!e.card.window()) { remove(e); entries.delete(key); }
       const cards = surfaces(cardNames), pages = surfaces(pageNames);
       if (!cards.length && !pages.length) return;
-      for (const card of adapt ? cards : []) {
+      for (const card of pref("nativeAdapter") ? cards : []) {
         const key = card.hash(), size = card.bounds();
         if (!Array.isArray(size) || size[2] < 340) continue;
         let e = entries.get(key);
@@ -108,4 +110,27 @@ function installNativeLyricControls() {
   });
   onSwitch(on => { if (!on) clear(); else poll(); });
   poll();
+}
+
+// Route only native lyric translation controls to the plugin's fixed language
+// choices. Other controls and unsupported reader states keep their original action.
+function installNativeTranslationEntry() {
+  try {
+    hook("UIControl", "sendAction:to:forEvent:", (self, orig, action, target, event) => {
+      if (!active || !pref("translationMenu") || !lyricReaderBridge.ready) { orig(action, target, event); return; }
+      try {
+        const title = self.respondsToSelector_("currentTitle") ? str(self.currentTitle()) : "";
+        const label = str(self.accessibilityLabel());
+        if (!/翻译|翻譯|translate|简体中文|簡體中文|繁體中文|繁体中文/i.test(title + " " + label)) { orig(action, target, event); return; }
+        let belongs = false;
+        for (const name of ["_TtC22Lyrics_CardElementImpl15CardContentView", "_TtC22Lyrics_CardElementImpl8CardView", "_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView"]) {
+          if ((views(name) || []).some(root => self.isDescendantOfView_(root))) { belongs = true; break; }
+        }
+        if (!belongs) { orig(action, target, event); return; }
+        nativeTranslationActive = true;
+        lyricReaderBridge.request = "menu";
+        dbg("翻译菜单", "打开固定语言选项");
+      } catch (e) { dbg("翻译入口适配失败", str(e)); orig(action, target, event); }
+    });
+  } catch (e) { log("翻译入口保持原生行为", str(e)); }
 }

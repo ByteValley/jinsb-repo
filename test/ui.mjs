@@ -10,3 +10,11 @@ control.index=1;timers[0]();assert.equal(value,'測試');assert.equal(refreshed,
 assert.equal(vm.runInContext('nativeLyricText("alpha","繁体")',sandbox),'alpha\n測試');
 sandbox.active=false;timers[0]();assert.ok(removed);assert.equal(value,'測試');
 console.log('ok 原生卡片简繁控件、保留属性的字形转换、译文复用与关闭清理');
+
+sandbox.active=true;sandbox.pref=k=>['fullscreenEntry','translationMenu'].includes(k)?true:false;
+let nativeHook,passed=0;sandbox.hook=(c,s,f)=>{assert.equal(c,'UIControl');nativeHook=f};
+vm.runInContext('lyricReaderBridge.ready=true;installNativeTranslationEntry();',sandbox);
+const controlSender={respondsToSelector_:()=>true,currentTitle:()=> '简体中文',accessibilityLabel:()=> '翻译歌词',isDescendantOfView_:()=>true};
+nativeHook(controlSender,()=>passed++,'tap:',{},{});assert.equal(vm.runInContext('lyricReaderBridge.request',sandbox),'menu');assert.equal(passed,0);
+vm.runInContext('lyricReaderBridge.ready=false',sandbox);nativeHook(controlSender,()=>passed++,'tap:',{},{});assert.equal(passed,1);
+console.log('ok 原生翻译入口定位，以及阅读页未就绪时保留原有动作');

@@ -27,7 +27,7 @@ function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LR
     UNMutableNotificationContent: { alloc: () => ({ init: note }) },
     UNNotificationRequest: { requestWithIdentifier_content_trigger_: (i, c) => c },
     UNUserNotificationCenter: { currentNotificationCenter: () => ({ addNotificationRequest_withCompletionHandler_: r => S.notes.push(r.b), removeDeliveredNotificationsWithIdentifiers_() {} }) } };
-  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture})", { cls: n => C[n] || null, hook: (c, s, f) => hooked = f, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
+  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
     onPrefs: f => { const previous = S.prefs; S.prefs = () => { if (previous) previous(); f(); }; }, onSwitch: f => { const previous = S.toggle; S.toggle = on => { if (previous) previous(on); f(on); }; }, after: (s, f) => { setTimeout(f, s * 1000 / 10); }, every: (s, f) => { timers.push(setInterval(f, s * 1000 / 10)); }, encodeURIComponent, decodeURIComponent });
   S.play = (title, artist, duration, e = 5, r = 1) => center.setNowPlayingInfo_({ title, artist, playbackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: e, MPNowPlayingInfoPropertyPlaybackRate: r });
   S.stop = () => timers.forEach(clearInterval); return S;
