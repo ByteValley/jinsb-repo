@@ -34,7 +34,7 @@ async function get(url) {
     }
     const data = op.result();
     if (!data) { dbg("无响应", url.split("?")[0]); return null; }
-    return JSON.parse(str(cls("NSString").alloc().initWithData_encoding_(data, 4)));
+    return JSON.parse(unbase64(str(data.base64EncodedStringWithOptions_(0))));
   } catch (e) { dbg("请求失败", url.split("?")[0], str(e)); return null; }
 }
 const q = o => Object.keys(o).map(k => k + "=" + encodeURIComponent(str(o[k]))).join("&");

@@ -23,8 +23,8 @@ function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LR
   const note = () => { const o = { setTitle_: t => o.t = t, setBody_: t => o.b = t, setInterruptionLevel_() {} }; return o; };
   const C = { NSUserDefaults: { alloc: () => ({ initWithSuiteName_: () => ({ stringForKey_: k => disk[k] || null, arrayForKey_: k => disk[k] || null, setObject_forKey_: (v, k) => { disk[k] = v; }, removeObjectForKey_: k => { delete disk[k]; } }) }) }, MPNowPlayingInfoCenter: { defaultCenter: () => center }, NSData: {}, NSURL: { URLWithString_: u => u },
     NSOperationQueue: { alloc: () => ({ init: () => ({ setMaxConcurrentOperationCount_() {}, addOperation_(o) { o.at = Date.now(); } }) }) },
-    NSInvocationOperation: { alloc: () => ({ initWithTarget_selector_object_: (t, s, u) => { const o = { isFinished: () => Date.now() - o.at >= delay, result: () => !net || (net === 'no-mt' && u.includes('translate')) ? null : JSON.stringify(answer(u)) }; return o; } }) },
-    NSString: { alloc: () => ({ initWithData_encoding_: d => d }) }, UNMutableNotificationContent: { alloc: () => ({ init: note }) },
+    NSInvocationOperation: { alloc: () => ({ initWithTarget_selector_object_: (t, s, u) => { const o = { isFinished: () => Date.now() - o.at >= delay, result: () => !net || (net === 'no-mt' && u.includes('translate')) ? null : { base64EncodedStringWithOptions_: () => b64(JSON.stringify(answer(u))) } }; return o; } }) },
+    UNMutableNotificationContent: { alloc: () => ({ init: note }) },
     UNNotificationRequest: { requestWithIdentifier_content_trigger_: (i, c) => c },
     UNUserNotificationCenter: { currentNotificationCenter: () => ({ addNotificationRequest_withCompletionHandler_: r => S.notes.push(r.b), removeDeliveredNotificationsWithIdentifiers_() {} }) } };
   S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge})", { cls: n => C[n] || null, hook: (c, s, f) => hooked = f, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),

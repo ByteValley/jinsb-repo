@@ -1,7 +1,7 @@
 {
   "id": "com.bytevalley.spotify.lyrics",
   "name": "Spotify 歌词增强",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "author": "ByteValley",
   "section": "Apps",
   "app": "com.spotify.client",

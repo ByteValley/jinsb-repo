@@ -6,7 +6,7 @@
 https://ByteValley.github.io/jinsb-repo
 ```
 
-## Spotify 歌词增强 0.0.1
+## Spotify 歌词增强 0.0.2
 
 - 歌词源：QQ 音乐、网易云、酷狗、LRCLIB，按设置的顺序尝试。
 - 显示：锁屏和控制中心的播放信息（双行、歌手行、标题行），或通知中心里一条不断更新的通知。
@@ -28,3 +28,6 @@ node build.mjs && node test/run.mjs
 提交后 GitHub Pages 会自动更新。首次使用：Settings > Pages > Deploy from a branch > `main` / `(root)`。
 
 本版本通过官方源构建器格式校验与模拟桥接测试；尚未完成 iPhone 真机验证。第三方歌词及翻译服务的可用性受网络、地区及服务方变更影响。
+
+### 0.0.2
+修复网络响应解码使用 NSString.alloc() 时可能导致 jinsb 2.0.6 自身崩溃的问题，改用 NSData 的 Base64 编码方法和 JavaScript UTF-8 解码。依据 iPhone 15 Pro Max 崩溃日志定位；修复已通过离线模拟测试，尚未在设备上重新运行验证。
