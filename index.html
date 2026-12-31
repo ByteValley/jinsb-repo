@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ByteValley 的 jinsb 插件源</title><link rel="icon" href="icon.png">
+<style>:root{color-scheme:light dark}body{font:17px/1.6 -apple-system,"PingFang SC",sans-serif;max-width:36rem;margin:0 auto;padding:2.5rem 1.25rem}h1{font-size:1.5rem}code{display:block;padding:.75rem;background:#8882;border-radius:8px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}li{margin:1rem 0}small{opacity:.7}</style></head>
+<body><h1>ByteValley 的 jinsb 插件源</h1><p>在 jinsb 的 Sources 里添加这个地址：</p><code id="u">https://ByteValley.github.io/jinsb-repo</code><ul id="l"></ul>
+<p><a href="https://github.com/ByteValley/jinsb-repo">源代码</a></p>
+<script>fetch('repo.json').then(r=>r.json()).then(j=>{for(const p of j.packages){const li=document.createElement('li'),b=document.createElement('b'),s=document.createElement('small'),d=document.createElement('div');b.textContent=p.name+' ';s.textContent=p.version;d.textContent=p.description;li.append(b,s,d);l.append(li)}})</script></body></html>

@@ -1,0 +1,103 @@
+{
+  "id": "com.bytevalley.spotify.lyrics",
+  "name": "Spotify 歌词增强",
+  "version": "0.0.1",
+  "author": "ByteValley",
+  "section": "Apps",
+  "app": "com.spotify.client",
+  "description": "从 QQ 音乐、网易云、酷狗、LRCLIB 匹配同步歌词，显示在锁屏、控制中心的播放信息或通知里。支持多语言翻译、简繁转换，以及粤语（粤拼）、闽南语（台罗）发音。",
+  "prefs": [
+    {
+      "key": "display",
+      "title": "显示位置",
+      "kind": "choice",
+      "default": "双行",
+      "options": [
+        "双行",
+        "歌手行",
+        "标题行",
+        "通知"
+      ]
+    },
+    {
+      "key": "n1",
+      "title": "双行：上面原文，下面发音和译文。歌手行、标题行：全部放在那一行。通知：只在 Spotify 处于后台且已有通知权限时可见。",
+      "kind": "note"
+    },
+    {
+      "key": "translate",
+      "title": "翻译成",
+      "kind": "choice",
+      "default": "简体中文",
+      "options": [
+        "关闭",
+        "简体中文",
+        "繁體中文",
+        "English",
+        "日本語",
+        "한국어"
+      ]
+    },
+    {
+      "key": "machine",
+      "title": "没有现成译文时用 Google 机器翻译",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "script",
+      "title": "中文歌词字形",
+      "kind": "choice",
+      "default": "原样",
+      "options": [
+        "原样",
+        "简体",
+        "繁体"
+      ]
+    },
+    {
+      "key": "sound",
+      "title": "粤语、闽南语发音",
+      "kind": "choice",
+      "default": "自动识别",
+      "options": [
+        "自动识别",
+        "总按粤语",
+        "总按闽南语",
+        "关闭"
+      ]
+    },
+    {
+      "key": "sources",
+      "title": "歌词源（用 + 连接，按顺序尝试）",
+      "kind": "text",
+      "default": "qq+netease+kugou+lrclib"
+    },
+    {
+      "key": "offline",
+      "title": "离线保存最近 100 首的歌词",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "offset",
+      "title": "歌词提前（毫秒，负数为延后）",
+      "kind": "slider",
+      "default": 0,
+      "min": -3000,
+      "max": 3000,
+      "step": 50
+    },
+    {
+      "key": "debug",
+      "title": "调试日志",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "n2",
+      "title": "注入时若已在播放，请暂停再继续一次以校准进度。",
+      "kind": "note"
+    }
+  ]
+}
