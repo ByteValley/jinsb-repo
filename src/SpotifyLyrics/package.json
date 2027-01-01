@@ -1,7 +1,7 @@
 {
   "id": "com.bytevalley.spotify.lyrics",
   "name": "Spotify 歌词增强",
-  "version": "0.0.7-js.8",
+  "version": "0.0.7-js.9",
   "author": "ByteValley",
   "section": "Apps",
   "app": "com.spotify.client",
@@ -22,12 +22,6 @@
     {
       "key": "nativePage",
       "title": "原歌词页显示增强歌词（纯 JS）",
-      "kind": "switch",
-      "default": true
-    },
-    {
-      "key": "fullscreenEntry",
-      "title": "原歌词卡片的翻译与展开图标",
       "kind": "switch",
       "default": true
     },

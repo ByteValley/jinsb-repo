@@ -529,7 +529,7 @@ every(5, () => {
   dbg("显示状态", { position: position(), rate, count: lines.length, first: lines[0] ? lines[0].t : null, current: line ? line.t : null, display: pref("display"), metadataMatches: matches });
 });
 check();
-log("Spotify 歌词增强 0.0.7-js.8 已载入");
+log("Spotify 歌词增强 0.0.7-js.9 已载入");
 
 function refreshCurrentLyrics() {
   cache.clear(); // A menu target change must not reuse rows enriched for a previous target.

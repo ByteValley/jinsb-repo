@@ -54,10 +54,14 @@ function installNativeLyricsRows(){
   function emptyBodies(){
     for(const[key,entry]of emptyCards)if(entry.track!==track||!entry.wrapper.window()){restoreEmpty(entry);emptyCards.delete(key);}
     const selected=new Map();
+    const normalCards=roots(["Lyrics_CardElementImpl.CardView","_TtC22Lyrics_CardElementImpl8CardView"]).filter(bvlViewVisible);
+    const nativeRows=roots(["Lyrics_TextElementImpl.LyricsLabelsView","_TtC22Lyrics_TextElementImpl16LyricsLabelsView","Lyrics_TextComponentImpl.LyricsCell","_TtC24Lyrics_TextComponentImpl10LyricsCell"]).filter(bvlViewVisible);
+    const populatedWindows=new Set(nativeRows.filter(view=>normalCards.some(card=>view.isDescendantOfView_(card))).map(view=>view.window().hash()));
+    for(const entry of entries.values())if(entry.kind==="card"&&str(entry.anchor.accessibilityIdentifier())!==emptyBodyID&&bvlViewVisible(entry.anchor))populatedWindows.add(entry.anchor.window().hash());
     const tree=bvlUIKitTree();
     const wrappers=roots(["Lyrics_NPVElementsKitImpl.LyricsElementWrapperView"]).sort((a,b)=>tree.findIndex(v=>v.view.hash()===a.hash())-tree.findIndex(v=>v.view.hash()===b.hash()));
     for(const wrapper of wrappers){
-      const key=wrapper.hash(),win=wrapper.window(),parent=wrapper.superview();if(!win||!parent||selected.has(win.hash()))continue;
+      const key=wrapper.hash(),win=wrapper.window(),parent=wrapper.superview();if(!win||!parent||selected.has(win.hash())||populatedWindows.has(win.hash()))continue;
       let liveHost=parent;for(let i=0;liveHost&&!bvlViewVisible(liveHost)&&i<6;i++)liveHost=liveHost.superview();if(!liveHost||!bvlViewVisible(liveHost))continue;
       const box=wrapper.bounds();if(!bvlRect(box)||Number(box[2])<100||Number(box[3])>1&&!emptyCards.has(key))continue;
       const rect=bvlWindowRect(wrapper),windowBox=win.bounds();if(rect[1]<0||rect[1]>Number(windowBox[3])-60)continue;
