@@ -363,7 +363,7 @@ function capture(info) {
   const song = { title, artist, duration: Number(merged[K.duration]) || 0 };
   const key = [song.title, song.artist, Math.round(song.duration)].join("|");
   if (key === track) return;
-  track = key; nativeFallbackRows = []; currentSong = song; lines = []; rawLines = []; shown = null; job++; lastWriteError = "";
+  track = key; currentSong = song; lines = []; rawLines = []; shown = null; job++; lastWriteError = "";
   dbg("播放采样", { timeField: explicitTime, position: elapsed, rate, duration: song.duration });
   if (!song.title || !song.artist) return;
   song.query = plain(song.title) + " " + simple(song.artist).split(/[,&、;，]/)[0].trim();
@@ -449,7 +449,7 @@ every(5, () => {
   dbg("显示状态", { position: position(), rate, count: lines.length, first: lines[0] ? lines[0].t : null, current: line ? line.t : null, display: pref("display"), metadataMatches: matches });
 });
 check();
-log("Spotify 歌词增强 0.0.4 已载入");
+log("Spotify 歌词增强 0.0.5 已载入");
 
 function refreshCurrentLyrics() {
   if (!currentSong || !rawLines.length) return;
@@ -460,6 +460,5 @@ function refreshCurrentLyrics() {
   }).catch(e => log("切换翻译目标失败", str(e)));
 }
 installNativeLyricControls();
-installLyricsReader();
+installNativeLyricsToolbar();
 
-installNativeTranslationEntry();

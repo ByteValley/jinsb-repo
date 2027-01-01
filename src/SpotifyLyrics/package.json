@@ -1,7 +1,7 @@
 {
   "id": "com.bytevalley.spotify.lyrics",
   "name": "Spotify 歌词增强",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "author": "ByteValley",
   "section": "Apps",
   "app": "com.spotify.client",
@@ -21,7 +21,7 @@
     },
     {
       "key": "fullscreenEntry",
-      "title": "应用内歌词页与简繁控件（试验性）",
+      "title": "原歌词卡片展开图标与固定翻译菜单（试验性）",
       "kind": "switch",
       "default": true
     },
@@ -37,12 +37,6 @@
       ]
     },
     {
-      "key": "translationMenu",
-      "title": "原生歌词翻译入口使用固定语言菜单（试验性）",
-      "kind": "switch",
-      "default": true
-    },
-    {
       "key": "nativeAdapter",
       "title": "同时改写 Spotify 原生歌词文字（试验性，默认关闭）",
       "kind": "switch",
@@ -50,7 +44,7 @@
     },
     {
       "key": "n1",
-      "title": "双行模式下标题行显示歌词；下行默认也包含歌词原文，可改为仅歌词或仅发音与译文。通知模式使用原文与发音/译文两段文本。应用内歌词页从卡片上的全屏入口或浮动歌词按钮打开。",
+      "title": "双行模式保留歌词原文，下行可选择原文、发音与译文。应用内展开图标仅触发原生“显示歌词”，打开 Spotify 原来的歌词页。",
       "kind": "note"
     },
     {
