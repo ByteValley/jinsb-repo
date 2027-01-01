@@ -1,8 +1,8 @@
 // Pure JS -> UIKit target/action. No extra dylib, WKWebView or replacement page.
 const BVL_CONTROL_PREFIX="com.bytevalley.lyrics.ui.";
-const BVL_LANGUAGE_CHOICES=["关闭","简体中文","繁體中文","English","日本語","한국어"];
+const BVL_LANGUAGE_CHOICES=["关闭","简体中文","繁體中文"];
 function installNativeLyricsToolbar(){
-  const entries=new Map(),actions=new Map();let menu=null,lastIssue="",lastSlots="";
+  const entries=new Map(),actions=new Map();let lastIssue="",lastSlots="";
   const cards=["Lyrics_CardElementImpl.CardView","_TtC22Lyrics_CardElementImpl8CardView","Lyrics_CardElementImpl.CardContentView","_TtC22Lyrics_CardElementImpl15CardContentView"];
   const pages=["Lyrics_FullscreenElementPageImpl.FullscreenView","_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView"];
   const issue=message=>{if(message!==lastIssue){lastIssue=message;log("原生歌词控件",message)}};
@@ -13,8 +13,14 @@ function installNativeLyricsToolbar(){
     for(const label of bvlViews("UILabel")||[]){if(str(label.accessibilityIdentifier()).startsWith("com.bytevalley.lyrics.")||!label.isDescendantOfView_(root)||!pattern.test(str(label.text()).trim()))continue;let parent=label.superview();for(let i=0;parent&&i<6;i++,parent=parent.superview())if(parent.isKindOfClass_(cls("UIControl"))&&parent.isDescendantOfView_(root)){if(!str(parent.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX)&&!out.some(v=>v.hash()===parent.hash()))out.push(parent);break;}}
     return out.filter(v=>!out.some(other=>other.hash()!==v.hash()&&other.isDescendantOfView_(v)));
   }
-  function invoke(sender){const action=sender&&actions.get(sender.hash());if(active&&action){action();return true}return false;}
+  function commandValue(sender){
+    try{if(sender&&sender.respondsToSelector_("propertyList")){const data=sender.propertyList();if(data&&data.owner===BVL_CONTROL_PREFIX&&BVL_LANGUAGE_CHOICES.includes(data.language))return data.language;}}catch(_){}return null;
+  }
+  function invoke(sender){if(!active)return false;const value=commandValue(sender);if(value!==null){language(value);return true;}const action=sender&&actions.get(sender.hash());if(action){action();return true}return false;}
   hook("UIApplication","sendAction:to:from:forEvent:",(self,orig,action,target,sender,event)=>invoke(sender)?true:orig(action,target,sender,event));
+  // UICommand uses the ordinary responder action route, so it needs no native block callback.
+  hook("UIApplication","canPerformAction:withSender:",(self,orig,action,sender)=>active&&commandValue(sender)!==null?true:orig(action,sender));
+  hook("UIApplication","targetForAction:withSender:",(self,orig,action,sender)=>active&&commandValue(sender)!==null?self:orig(action,sender));
   function button(title,symbol,action){
     const b=cls("UIButton").buttonWithType_(1);b.setAccessibilityIdentifier_(BVL_CONTROL_PREFIX+title);b.setAccessibilityLabel_(title);
     if(symbol)b.setImage_forState_(cls("UIImage").systemImageNamed_(symbol),0);else b.setTitle_forState_(title,0);
@@ -25,22 +31,21 @@ function installNativeLyricsToolbar(){
   function remove(entry){
     cls("NSLayoutConstraint").deactivateConstraints_(entry.constraints||[]);
     for(const v of entry.views||[]){actions.delete(v.hash());v.removeFromSuperview();}
-    if(entry.original){entry.original.setAlpha_(entry.alpha);entry.original.setUserInteractionEnabled_(entry.interaction);}
+    if(entry.menuButton){actions.delete(entry.menuButton.hash());if(entry.directMenu){entry.menuButton.setMenu_(entry.previousMenu);entry.menuButton.setShowsMenuAsPrimaryAction_(entry.previousPrimary);}}
+    if(entry.original&&!entry.directMenu)entry.original.setUserInteractionEnabled_(entry.interaction);
   }
-  function close(){if(menu){remove(menu);menu=null;}}
   function language(value){
     if(!BVL_LANGUAGE_CHOICES.includes(value))return;
     readerTargetOverride=value;nativeLanguageOverride=value==="简体中文"?"简体":value==="繁體中文"?"繁体":"";nativeTranslationActive=true;
-    refreshCurrentLyrics();close();log("原生歌词控件","翻译目标",value);
+    refreshCurrentLyrics();for(const entry of entries.values())updateMenu(entry);log("原生歌词控件","翻译目标",value);
   }
-  function open(window){
-    close();const overlay=button("取消翻译选择",null,close);overlay.setTitle_forState_("",0);overlay.setBackgroundColor_(cls("UIColor").colorWithWhite_alpha_(0,0.35));window.addSubview_(overlay);
-    const pane=cls("UIStackView").alloc().initWithFrame_([0,0,280,320]);pane.setAxis_(1);pane.setSpacing_(0);pane.setBackgroundColor_(cls("UIColor").secondarySystemBackgroundColor());pane.layer().setCornerRadius_(16);pane.setTranslatesAutoresizingMaskIntoConstraints_(false);window.addSubview_(pane);
-    const buttons=BVL_LANGUAGE_CHOICES.map(value=>button(value==="关闭"?"原文 / 关闭翻译":value,null,()=>language(value)));
-    buttons.push(button("取消",null,close));
-    const constraints=[overlay.leadingAnchor().constraintEqualToAnchor_(window.leadingAnchor()),overlay.trailingAnchor().constraintEqualToAnchor_(window.trailingAnchor()),overlay.topAnchor().constraintEqualToAnchor_(window.topAnchor()),overlay.bottomAnchor().constraintEqualToAnchor_(window.bottomAnchor()),pane.leadingAnchor().constraintEqualToAnchor_constant_(window.leadingAnchor(),16),pane.trailingAnchor().constraintEqualToAnchor_constant_(window.trailingAnchor(),-16),pane.bottomAnchor().constraintEqualToAnchor_constant_(window.safeAreaLayoutGuide().bottomAnchor(),-12)];
-    for(const b of buttons){pane.addArrangedSubview_(b);constraints.push(b.heightAnchor().constraintEqualToConstant_(44));}
-    activate(constraints);menu={views:[...buttons,pane,overlay],constraints};
+  function updateMenu(entry){
+    const current=readerTargetOverride||pref("translate");
+    const commands=BVL_LANGUAGE_CHOICES.map(value=>{
+      const command=cls("UICommand").commandWithTitle_image_action_propertyList_(value==="关闭"?"关闭翻译":value,null,"becomeFirstResponder",{owner:BVL_CONTROL_PREFIX,language:value});
+      command.setState_(current===value?1:0);return command;
+    });
+    entry.menuButton.setMenu_(cls("UIMenu").menuWithTitle_children_("",commands));entry.menuButton.setShowsMenuAsPrimaryAction_(true);
   }
   function expand(source){
     if(!source||!source.window())return;
@@ -51,22 +56,28 @@ function installNativeLyricsToolbar(){
   }
   function attach(root,source,original,kind,host,key){
     const previous=entries.get(key);if(previous){if(previous.root.hash()===root.hash()&&previous.host.hash()===host.hash()&&(previous.source?previous.source.hash():0)===(source?source.hash():0)&&(previous.original?previous.original.hash():0)===(original?original.hash():0))return;remove(previous);entries.delete(key);}
-    const translate=button("翻译歌词","translate",()=>open(root.window()));
-    const entry={root,host,original,source,views:[translate],constraints:[]};
-    if(original){
+    if(!cls("UICommand")||!cls("UIMenu")){issue("当前桥接不可用原生菜单，保留原翻译按钮");return;}
+    const directMenu=original&&original.respondsToSelector_("setMenu:")&&original.respondsToSelector_("setShowsMenuAsPrimaryAction:");
+    const translate=directMenu?original:button("翻译歌词",original?null:"translate",()=>{});
+    const entry={root,host,original,source,directMenu,menuButton:translate,views:directMenu?[]:[translate],constraints:[]};
+    if(directMenu){entry.previousMenu=original.menu();entry.previousPrimary=original.showsMenuAsPrimaryAction();
+      if(entry.previousMenu)try{const children=entry.previousMenu.children()||[];if(children.length&&children.every(c=>commandValue(c)!==null)){entry.previousMenu=null;entry.previousPrimary=false;}}catch(_){}
+      actions.set(original.hash(),()=>{});}
+    else if(original)translate.setTitle_forState_("",0);
+    if(original&&!directMenu){
       const parent=original.superview();if(!parent){actions.delete(translate.hash());return;}
-      entry.alpha=original.alpha();entry.interaction=original.isUserInteractionEnabled();parent.addSubview_(translate);
+      entry.interaction=original.isUserInteractionEnabled();parent.addSubview_(translate);
       entry.constraints.push(translate.leadingAnchor().constraintEqualToAnchor_(original.leadingAnchor()),translate.trailingAnchor().constraintEqualToAnchor_(original.trailingAnchor()),translate.topAnchor().constraintEqualToAnchor_(original.topAnchor()),translate.bottomAnchor().constraintEqualToAnchor_(original.bottomAnchor()));
-    }else{
+    }else if(!original){
       host.addSubview_(translate);entry.constraints.push(translate.trailingAnchor().constraintEqualToAnchor_constant_(host.trailingAnchor(),-4),(kind==="card"&&host.hash()===root.hash()?translate.topAnchor().constraintEqualToAnchor_constant_(host.topAnchor(),4):translate.centerYAnchor().constraintEqualToAnchor_(host.centerYAnchor())),translate.widthAnchor().constraintEqualToConstant_(36),translate.heightAnchor().constraintEqualToConstant_(36));
     }
     if(source){
-      const b=button("打开原生全屏歌词","arrow.up.left.and.arrow.down.right",()=>{close();expand(source)});host.addSubview_(b);entry.views.push(b);
+      const b=button("打开原生全屏歌词","arrow.up.left.and.arrow.down.right",()=>expand(source));host.addSubview_(b);entry.views.push(b);
       entry.constraints.push(b.trailingAnchor().constraintEqualToAnchor_constant_(translate.leadingAnchor(),-8),b.centerYAnchor().constraintEqualToAnchor_(translate.centerYAnchor()),b.widthAnchor().constraintEqualToConstant_(36),b.heightAnchor().constraintEqualToConstant_(36));
     }
-    activate(entry.constraints);if(original){original.setAlpha_(0);original.setUserInteractionEnabled_(false);}entries.set(key,entry);log("原生歌词控件",kind==="card"?"已在原卡片固定原生翻译和展开图标":"已修复原歌词页翻译入口");
+    try{updateMenu(entry);activate(entry.constraints);if(original&&!directMenu)original.setUserInteractionEnabled_(false);}catch(e){remove(entry);throw e;}entries.set(key,entry);log("原生歌词控件","原生翻译菜单",{kind,reusedOriginal:!!directMenu,preservedAppearance:!!original,choices:BVL_LANGUAGE_CHOICES.length});log("原生歌词控件",kind==="card"?"已在原卡片固定原生翻译和展开图标":"已修复原歌词页翻译入口");
   }
-  function clear(){close();for(const e of entries.values())remove(e);entries.clear();}
+  function clear(){for(const e of entries.values())remove(e);entries.clear();}
   function poll(){
     if(!active||!pref("fullscreenEntry")){clear();return}if(typeof views!=="function")return;
     try{
@@ -93,7 +104,17 @@ function installNativeLyricsToolbar(){
 
     }catch(e){issue(str(e))}
   }
-  if(typeof views==="function")for(const control of bvlViews("UIControl")||[])try{if(str(control.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX))control.removeFromSuperview();}catch(_){}
+  if(typeof views==="function")for(const control of bvlViews("UIControl")||[])try{
+    if(!str(control.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX))continue;
+    const parent=control.superview();
+    if(parent){
+      // Older releases hid a sibling native translation control beneath our own button.
+      if(str(control.accessibilityLabel())==="翻译歌词")for(const sibling of parent.subviews()||[])if(!str(sibling.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX)&&sibling.isKindOfClass_(cls("UIControl"))&&/翻译|翻譯|translate|简体中文|簡體中文|繁體中文/i.test(text(sibling))&&Number(sibling.alpha())===0&&!sibling.isUserInteractionEnabled()){sibling.setAlpha_(1);sibling.setUserInteractionEnabled_(true);}
+      const children=parent.subviews()||[];
+      if(children.length>=6&&children.every(v=>str(v.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX)))parent.removeFromSuperview();
+    }
+    control.removeFromSuperview();
+  }catch(_){}
   if(typeof views==="function")for(const web of bvlViews("WKWebView")||[])try{if(str(web.accessibilityIdentifier())==="com.bytevalley.lyrics.native-controls"||str(web.accessibilityLabel())==="Spotify 歌词增强阅读页"){web.stopLoading();web.removeFromSuperview();}}catch(_){}
   every(1,poll);onPrefs(poll);onSwitch(on=>{if(!on)clear();else poll()});poll();
 }
