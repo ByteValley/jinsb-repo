@@ -10,6 +10,9 @@ function nativeChineseTarget() {
 }
 function nativeLyricText(original, target) {
   if (!target) return original;
+  // Only matched lyric rows may change; language labels and buttons stay native.
+  const known = [...lines, ...(typeof rawLines === "undefined" ? [] : rawLines)].some(r => norm(r.a) === norm(original) || norm(script(r.a, "简体")) === norm(script(original, "简体")));
+  if (!known) return original;
   if (isChinese(original)) return script(original, target);
   const row = lines.find(r => norm(r.a) === norm(original) && r.b && isChinese(r.b));
   return row ? original + "\n" + script(row.b, target) : original;
@@ -39,6 +42,9 @@ function installNativeLyricControls() {
       const target=nativeChineseTarget();
       for(const label of (views("UILabel")||[]).slice(0,200)){
         if(!roots.some(root=>label.isDescendantOfView_(root)))continue;
+        const controlClass=cls("UIControl");let ancestor=label,controlLabel=false;
+        if(controlClass)for(let i=0;ancestor&&i<12;i++,ancestor=ancestor.superview())if(ancestor.isKindOfClass_(controlClass)){controlLabel=true;break;}
+        if(controlLabel)continue;
         const key=label.hash(),current=str(label.text());if(!current.trim())continue;
         const previous=labels.get(key),original=previous&&current===previous.rendered?previous.original:current;
         const rendered=nativeLyricText(original,target);if(rendered!==current)setLabel(label,rendered,current);

@@ -27,7 +27,7 @@ function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LR
     UNMutableNotificationContent: { alloc: () => ({ init: note }) },
     UNNotificationRequest: { requestWithIdentifier_content_trigger_: (i, c) => c },
     UNUserNotificationCenter: { currentNotificationCenter: () => ({ addNotificationRequest_withCompletionHandler_: r => S.notes.push(r.b), removeDeliveredNotificationsWithIdentifiers_() {} }) } };
-  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
+  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture, extra})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
     onPrefs: f => { const previous = S.prefs; S.prefs = () => { if (previous) previous(); f(); }; }, onSwitch: f => { const previous = S.toggle; S.toggle = on => { if (previous) previous(on); f(on); }; }, after: (s, f) => { setTimeout(f, s * 1000 / 10); }, every: (s, f) => { timers.push(setInterval(f, s * 1000 / 10)); }, encodeURIComponent, decodeURIComponent });
   S.play = (title, artist, duration, e = 5, r = 1) => center.setNowPlayingInfo_({ title, artist, playbackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: e, MPNowPlayingInfoPropertyPlaybackRate: r });
   S.stop = () => timers.forEach(clearInterval); return S;
@@ -90,6 +90,11 @@ assert.equal(s.helpers.usable([{t:2,a:'alpha'},{t:120,a:'beta'}], {duration:100}
 s.stop(); console.log('ok 缺少时间字段保留进度，拒绝无效时间轴');
 
 r = await show({ LRC: one('alpha', 'beta'), TR: one('第一行', '第二行'), prefs: { secondaryLine: '歌词 + 发音与译文' } });
-assert.equal(r[0], 'alpha'); assert.equal(r[1], 'alpha / 第一行');
+assert.equal(r[0], 'alpha'); assert.equal(r[1], '第一行');
 r = await show({ LRC: one('alpha', 'beta'), prefs: { secondaryLine: '仅歌词原文' } });
-assert.equal(r[1], 'alpha'); console.log('ok 双行下行保留原文，以及仅歌词模式');
+assert.equal(r[0], 'alpha'); assert.equal(r[1], 'A - X');
+r = await show({ LRC: one('alpha', 'beta'), TR: one('alpha', 'beta'), prefs: { machine: false, secondaryLine: '歌词 + 发音与译文' } });
+assert.equal(r[0], 'alpha'); assert.equal(r[1], 'A - X');
+assert.equal(r[2].helpers.extra({a:'alpha',r:' alpha ',b:'alpha'}),'');
+assert.equal(r[2].helpers.extra({a:'alpha',r:'pronunciation',b:'pronunciation'}),'pronunciation');
+console.log('ok 双行原文不重复，旧设置迁移、原文模式、相同译文和发音去重');

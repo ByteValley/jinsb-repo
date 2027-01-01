@@ -333,7 +333,15 @@ function lineNow() {
   for (const l of lines) { if (l.t > p) break; line = l; }
   return line && line.a ? line : null;
 }
-const extra = line => [line.r, line.b !== line.a ? line.b : ""].filter(Boolean).join(" / ");
+const lineIdentity = text => str(text).trim().replace(/\s+/g, " ");
+const extra = line => {
+  const seen = new Set([lineIdentity(line.a)]);
+  return [line.r, line.b].filter(text => {
+    const key = lineIdentity(text);
+    if (!key || seen.has(key)) return false;
+    seen.add(key); return true;
+  }).join(" / ");
+};
 const whole = line => line ? [line.a, extra(line)].filter(Boolean).join(pref("display") === "通知" ? "\n" : " / ") : "";
 
 // Spotify 的信息加上歌词；已播时间按现在算，否则每写一次锁屏进度条就倒退。
@@ -341,7 +349,13 @@ function overlay(line) {
   const info = Object.assign({}, base);
   info[K.elapsed] = position();
   const mode = pref("display");
-  if (line && mode === "双行") { info[K.title] = line.a; info[K.artist] = pref("secondaryLine") === "仅发音与译文" ? extra(line) || str(base[K.title]) + " - " + str(base[K.artist]) : pref("secondaryLine") === "仅歌词原文" ? line.a : whole(line); }
+  if (line && mode === "双行") {
+    info[K.title] = line.a;
+    // Migrate older secondaryLine choices too: the original is already on top.
+    const supplement = ["仅歌词原文", "仅歌名和歌手"].includes(pref("secondaryLine")) ? "" : extra(line);
+    const track = [base[K.title], base[K.artist]].filter(Boolean).join(" - ");
+    info[K.artist] = supplement || (lineIdentity(track) !== lineIdentity(line.a) ? track : "");
+  }
   else if (line && mode !== "通知") info[mode === "标题行" ? K.title : K.artist] = whole(line);
   info[MARK] = 1;
   return info;
@@ -449,7 +463,7 @@ every(5, () => {
   dbg("显示状态", { position: position(), rate, count: lines.length, first: lines[0] ? lines[0].t : null, current: line ? line.t : null, display: pref("display"), metadataMatches: matches });
 });
 check();
-log("Spotify 歌词增强 0.0.5 已载入");
+log("Spotify 歌词增强 0.0.6 已载入");
 
 function refreshCurrentLyrics() {
   if (!currentSong || !rawLines.length) return;
