@@ -1,15 +1,15 @@
 // Pure JS display adapter INSIDE existing Spotify lyric content views.
 // Never replaces the controller or modifies the original Swift table's data source.
 function installNativeLyricsRows(){
-  const entries=new Map();let lastIssue="",lastSurface="";
+  const entries=new Map();let lastIssue="",lastSurface="",lastTree="";
   const fullNames=["Lyrics_FullscreenElementPageImpl.LyricsView","_TtC32Lyrics_FullscreenElementPageImpl10LyricsView"];
   const pageNames=["Lyrics_FullscreenElementPageImpl.FullscreenView","_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView"];
   const textNames=["Lyrics_TextComponentImpl.LyricsView","_TtC24Lyrics_TextComponentImpl10LyricsView","Lyrics_TextElementImpl.LyricsTextView","_TtC22Lyrics_TextElementImpl14LyricsTextView"];
   const cardNames=["Lyrics_CardElementImpl.CardView","_TtC22Lyrics_CardElementImpl8CardView"];
   const owned="com.bytevalley.lyrics.rows";
-  function roots(names){const out=[];for(const name of names)for(const v of views(name)||[])if(v.window()&&!out.some(x=>x.hash()===v.hash()))out.push(v);return out;}
+  function roots(names){const out=[];for(const name of names)for(const v of bvlViews(name)||[])if(v.window()&&!out.some(x=>x.hash()===v.hash()))out.push(v);return out;}
   function restore(entry){for(const item of entry.originals){item.view.setAlpha_(item.alpha);item.view.setUserInteractionEnabled_(item.interaction);}}
-  function cleanupPrevious(scrolls=views("UIScrollView")||[]){
+  function cleanupPrevious(scrolls=bvlViews("UIScrollView")||[]){
     let cleaned=0;
     for(const panel of scrolls){
       if(Array.from(entries.values()).some(entry=>entry.scroll.hash()===panel.hash()))continue;
@@ -34,7 +34,7 @@ function installNativeLyricsRows(){
   function clear(){for(const e of entries.values())remove(e);entries.clear();}
   function attach(root,kind,anchor=root,nativeOnly=null){
     const bounds=anchor.bounds();if(!bvlRect(bounds)||Number(bounds[2])<100||Number(bounds[3])<40)return null;
-    const originalLabels=(views("UILabel")||[]).filter(label=>label.isDescendantOfView_(anchor)&&str(label.text()).trim());
+    const originalLabels=(bvlViews("UILabel")||[]).filter(label=>label.isDescendantOfView_(anchor)&&str(label.text()).trim());
     originalLabels.sort((a,b)=>Number(b.font().pointSize())-Number(a.font().pointSize()));
     const sample=originalLabels[0],font=sample?sample.font():cls("UIFont").boldSystemFontOfSize_(24),color=sample?sample.textColor():cls("UIColor").labelColor();
     const scroll=cls("UIScrollView").alloc().initWithFrame_([0,0,bounds[2],bounds[3]]);
@@ -83,12 +83,12 @@ function installNativeLyricsRows(){
     if(!active||!pref("nativePage")||!lines.length){clear();return}if(typeof views!=="function")return;
     try{
       if(Number(cls("UIApplication").sharedApplication().applicationState())!==0)return;
-      const allScrolls=views("UIScrollView")||[];cleanupPrevious(allScrolls);
+      const allScrolls=bvlViews("UIScrollView")||[];cleanupPrevious(allScrolls);
       const rawPages=roots(pageNames),rawCards=roots(cardNames);
       const pages=rawPages.filter(bvlViewVisible),full=roots(fullNames).filter(bvlViewVisible),cards=rawCards.filter(bvlViewVisible),targets=[];
-      const tables=[...(views("UITableView")||[]),...(views("UICollectionView")||[])];
+      const tables=[...(bvlViews("UITableView")||[]),...(bvlViews("UICollectionView")||[])];
       const nativeScrolls=allScrolls.filter(v=>str(v.accessibilityIdentifier())!==owned);
-      const pageControls=(views("UIControl")||[]).filter(v=>{
+      const pageControls=(bvlViews("UIControl")||[]).filter(v=>{
         let title=str(v.accessibilityLabel());try{if(v.respondsToSelector_("currentTitle"))title+=" "+str(v.currentTitle());}catch(_){}
         return /(?:播放|暂停|暫停|关闭|關閉|\bplay\b|\bpause\b|\bclose\b)/i.test(title);
       });
@@ -105,6 +105,7 @@ function installNativeLyricsRows(){
       for(const root of roots(textNames).filter(bvlViewVisible))if(!pages.some(page=>root.isDescendantOfView_(page))&&!full.some(page=>root.isDescendantOfView_(page))&&cards.some(card=>root.isDescendantOfView_(card))&&!targets.some(t=>root.isDescendantOfView_(t.root)))targets.push({root,anchor:root,kind:"card"});
       for(const[k,e]of entries)if(!e.root.window()||!targets.some(t=>t.anchor.hash()===k)){remove(e);entries.delete(k);}
       const surface=JSON.stringify({rawPages:rawPages.length,pages:pages.length,legacyBodies:full.length,rawCards:rawCards.length,cards:cards.length,targets:targets.length});if(surface!==lastSurface){lastSurface=surface;log("原生歌词正文","可见容器",surface);
+        if(!targets.length){const tree=bvlUIKitTree();const inventory=JSON.stringify({count:tree.length,classes:[...new Set(tree.map(v=>v.name).filter(n=>/lyric|hosting/i.test(n)))].slice(0,60)});if(inventory!==lastTree){lastTree=inventory;log("原生歌词视图目录",inventory);}}
         if(!targets.length&&(rawPages.length||rawCards.length))try{const v=rawPages[0]||rawCards[0];log("原生歌词几何","未显示容器",{bounds:v.bounds(),frame:v.frame(),windowBounds:v.window().bounds(),windowRect:bvlWindowRect(v),area:bvlVisibleArea(v)});}catch(e){log("原生歌词几何",str(e));}
       }
       const key=track+"|"+JSON.stringify(lines);

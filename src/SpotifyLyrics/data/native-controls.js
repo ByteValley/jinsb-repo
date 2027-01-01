@@ -6,11 +6,11 @@ function installNativeLyricsToolbar(){
   const cards=["Lyrics_CardElementImpl.CardView","_TtC22Lyrics_CardElementImpl8CardView","Lyrics_CardElementImpl.CardContentView","_TtC22Lyrics_CardElementImpl15CardContentView"];
   const pages=["Lyrics_FullscreenElementPageImpl.FullscreenView","_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView"];
   const issue=message=>{if(message!==lastIssue){lastIssue=message;log("原生歌词控件",message)}};
-  function roots(names){const out=[];for(const name of names)for(const view of views(name)||[])if(view.window()&&!out.some(v=>v.hash()===view.hash()))out.push(view);return out;}
+  function roots(names){const out=[];for(const name of names)for(const view of bvlViews(name)||[])if(view.window()&&!out.some(v=>v.hash()===view.hash()))out.push(view);return out;}
   function text(view){let t="";try{if(view.respondsToSelector_("currentTitle"))t=str(view.currentTitle())}catch(_){}try{if(!t)t=str(view.accessibilityLabel())}catch(_){}return t.trim();}
   function controls(root,pattern){
-    const out=(views("UIControl")||[]).filter(v=>!str(v.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX)&&v.isDescendantOfView_(root)&&pattern.test(text(v)));
-    for(const label of views("UILabel")||[]){if(str(label.accessibilityIdentifier()).startsWith("com.bytevalley.lyrics.")||!label.isDescendantOfView_(root)||!pattern.test(str(label.text()).trim()))continue;let parent=label.superview();for(let i=0;parent&&i<6;i++,parent=parent.superview())if(parent.isKindOfClass_(cls("UIControl"))&&parent.isDescendantOfView_(root)){if(!str(parent.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX)&&!out.some(v=>v.hash()===parent.hash()))out.push(parent);break;}}
+    const out=(bvlViews("UIControl")||[]).filter(v=>!str(v.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX)&&v.isDescendantOfView_(root)&&pattern.test(text(v)));
+    for(const label of bvlViews("UILabel")||[]){if(str(label.accessibilityIdentifier()).startsWith("com.bytevalley.lyrics.")||!label.isDescendantOfView_(root)||!pattern.test(str(label.text()).trim()))continue;let parent=label.superview();for(let i=0;parent&&i<6;i++,parent=parent.superview())if(parent.isKindOfClass_(cls("UIControl"))&&parent.isDescendantOfView_(root)){if(!str(parent.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX)&&!out.some(v=>v.hash()===parent.hash()))out.push(parent);break;}}
     return out.filter(v=>!out.some(other=>other.hash()!==v.hash()&&other.isDescendantOfView_(v)));
   }
   function invoke(sender){const action=sender&&actions.get(sender.hash());if(active&&action){action();return true}return false;}
@@ -93,7 +93,7 @@ function installNativeLyricsToolbar(){
 
     }catch(e){issue(str(e))}
   }
-  if(typeof views==="function")for(const control of views("UIControl")||[])try{if(str(control.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX))control.removeFromSuperview();}catch(_){}
-  if(typeof views==="function")for(const web of views("WKWebView")||[])try{if(str(web.accessibilityIdentifier())==="com.bytevalley.lyrics.native-controls"||str(web.accessibilityLabel())==="Spotify 歌词增强阅读页"){web.stopLoading();web.removeFromSuperview();}}catch(_){}
+  if(typeof views==="function")for(const control of bvlViews("UIControl")||[])try{if(str(control.accessibilityIdentifier()).startsWith(BVL_CONTROL_PREFIX))control.removeFromSuperview();}catch(_){}
+  if(typeof views==="function")for(const web of bvlViews("WKWebView")||[])try{if(str(web.accessibilityIdentifier())==="com.bytevalley.lyrics.native-controls"||str(web.accessibilityLabel())==="Spotify 歌词增强阅读页"){web.stopLoading();web.removeFromSuperview();}}catch(_){}
   every(1,poll);onPrefs(poll);onSwitch(on=>{if(!on)clear();else poll()});poll();
 }

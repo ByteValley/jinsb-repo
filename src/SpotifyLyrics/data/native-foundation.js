@@ -19,3 +19,29 @@ function bvlVisibleArea(view){
   }catch(e){const message=str(e);if(message!==bvlGeometryIssue){bvlGeometryIssue=message;log("原生歌词几何",message);}return 0;}
 }
 const bvlViewVisible=view=>bvlVisibleArea(view)>4;
+
+// The host views() walker is capped. Supplement it with the frontmost UIKit window tree.
+let bvlTreeCache=null,bvlTreeAt=0,bvlTreeIssue="";
+function bvlTreeError(error){const message=str(error);if(message!==bvlTreeIssue){bvlTreeIssue=message;log("原生歌词窗口遍历",message);}}
+function bvlUIKitTree(){
+  if(bvlTreeCache&&Date.now()-bvlTreeAt<2500)return bvlTreeCache;
+  const result=[],seen=new Set(),types=new Map();let windows=[];
+  try{windows=cls("UIApplication").sharedApplication().windows()||[];}catch(e){bvlTreeError(e);}
+  const queue=Array.from(windows);const bases=["UIControl","UILabel","UIScrollView","UITableView","UICollectionView"];
+  while(queue.length&&result.length<1600){
+    const v=queue.pop();try{
+      if(seen.has(v.hash()))continue;seen.add(v.hash());
+      const name=str(v.class().description());let kinds=types.get(name);
+      if(!kinds){kinds=new Set([name,"UIView"]);for(const base of bases){const c=cls(base);if(c&&v.isKindOfClass_(c))kinds.add(base);}types.set(name,kinds);}
+      result.push({view:v,name,kinds});
+      if(!v.isHidden()&&Number(v.alpha())>0.01)queue.push(...(v.subviews()||[]));
+    }catch(e){bvlTreeError(e);}
+  }
+  bvlTreeCache=result;bvlTreeAt=Date.now();return result;
+}
+function bvlViews(name){
+  let out=[];try{if(typeof views==="function")out=Array.from(views(name)||[]);}catch(e){bvlTreeError(e);}const hashes=new Set(out.map(v=>v.hash()));let canonical=name;
+  try{const c=cls(name);if(c)canonical=str(c.description());}catch(_){}
+  for(const item of bvlUIKitTree())if((item.name===canonical||item.kinds.has(name))&&!hashes.has(item.view.hash())){out.push(item.view);hashes.add(item.view.hash());}
+  return out;
+}
