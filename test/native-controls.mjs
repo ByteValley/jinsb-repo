@@ -1,28 +1,15 @@
-import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';import{uiKit}from'./uikit-mock.mjs';
 const code=fs.readFileSync(new URL('../src/SpotifyLyrics/data/native-controls.js',import.meta.url),'utf8');
-const timers=[],switches=[],webs=[],layouts=[];let navigations=0,eventCalls=[],refreshes=0,cardLive=true,activate=true;
-const anchor=(owner,axis)=>({owner,axis,constraintEqualToAnchor_:other=>({owner,axis,other}),constraintEqualToAnchor_constant_:(other,constant)=>({owner,axis,other,constant}),constraintEqualToConstant_:constant=>({owner,axis,constant})});
-function anchored(view){for(const axis of ['leading','trailing','top','bottom','width','height','centerY'])view[axis+'Anchor']=()=>anchor(view,axis);view.addSubview_=web=>{web.parent=view};view.bringSubviewToFront_=()=>{};view.layoutIfNeeded=()=>{};return view}
-const window=anchored({hash:()=>1,safeAreaInsets:()=>[59,0,34,0]});
-const card=anchored({hash:()=>2,window:()=>cardLive?window:null,bounds:()=>[0,0,380,400],isDescendantOfView_:()=>false});
-let translationLive=true;
-const translation=anchored({hash:()=>4,window:()=>translationLive&&cardLive?window:null,respondsToSelector_:s=>s==='currentTitle',currentTitle:()=> '翻译',isDescendantOfView_:root=>root===card});
-const original={hash:()=>3,window:()=>cardLive?window:null,respondsToSelector_:s=>['currentTitle','sendActionsForControlEvents:'].includes(s),currentTitle:()=> '显示歌词',accessibilityLabel:()=> '显示歌词',isDescendantOfView_:root=>root===card,accessibilityActivate(){if(activate){navigations++;return true}return false},allControlEvents:()=>8192,sendActionsForControlEvents_(event){eventCalls.push(event)}};
-function createWeb(){const web=anchored({setAccessibilityIdentifier_(id){this.identifier=id},parent:null,caption:'BVL_READY',setOpaque_(){},setBackgroundColor_(){},scrollView:()=>({setBackgroundColor_(){},setScrollEnabled_(){},setContentInsetAdjustmentBehavior_(){}}),loadHTMLString_baseURL_(html,base){this.html=html;assert.equal(base,null);new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]);assert.ok(!html.includes('reader.update'));assert.ok(!html.includes('id="rows"'));},setTranslatesAutoresizingMaskIntoConstraints_(value){assert.equal(value,false)},superview(){return this.parent},isLoading:()=>false,title(){return this.caption},evaluateJavaScript_completionHandler_(){},stopLoading(){this.stopped=true},removeFromSuperview(){this.removed=true;this.parent=null}});webs.push(web);return web}
-const legacy={accessibilityIdentifier:()=>'',accessibilityLabel:()=> '全屏歌词',title:()=> 'bvl=open&n=1',stopLoading(){this.stopped=true},removeFromSuperview(){this.removed=true}};
-const nativeWeb={accessibilityIdentifier:()=> 'spotify.help',accessibilityLabel:()=> 'Help',title:()=> 'Support',stopLoading(){this.stopped=true},removeFromSuperview(){this.removed=true}};
-const C={UIApplication:{sharedApplication:()=>({applicationState:()=>0})},WKWebView:{alloc:()=>({initWithFrame_configuration_:()=>createWeb()})},WKWebViewConfiguration:{alloc:()=>({init:()=>({})})},UIColor:{clearColor:()=>({})},NSLayoutConstraint:{activateConstraints_:c=>layouts.push(c),deactivateConstraints_(){}},UIControl:{}};
-const sandbox={cls:n=>C[n]||null,views:n=>n.includes('8CardView')?[card]:n==='UIControl'?[original,...(translationLive?[translation]:[])]:n==='WKWebView'?[legacy,nativeWeb]:[],active:true,pref:()=>true,str:String,log(){},every:(s,f)=>timers.push(f),onPrefs(){},onSwitch:f=>switches.push(f),effectiveTranslate:()=>sandbox.readerTargetOverride||'简体中文',readerTargetOverride:'',nativeLanguageOverride:'',nativeTranslationActive:false,refreshCurrentLyrics:()=>refreshes++};
-vm.createContext(sandbox);vm.runInContext(code+'\ninstallNativeLyricsToolbar();',sandbox);
-assert.ok(legacy.removed&&legacy.stopped);assert.ok(!nativeWeb.removed);
-assert.equal(webs.length,1);const toolbar=webs[0];assert.equal(toolbar.parent,card);assert.ok(toolbar.html.includes('打开原生全屏歌词'));assert.ok(layouts[0].some(c=>c.axis==='trailing'&&c.constant===-8&&c.other.owner===translation&&c.other.axis==='leading'));assert.ok(layouts[0].some(c=>c.axis==='centerY'&&c.other.owner===translation));assert.ok(!toolbar.html.includes('翻译歌词'));assert.ok(!toolbar.html.includes('setTarget'));
-toolbar.caption='bvl=expand&n=1';timers[0]();assert.equal(navigations,1);assert.equal(webs.length,1);assert.equal(eventCalls.length,0); // native route only, no replacement page
-activate=false;toolbar.caption='bvl=expand&n=2';timers[0]();assert.deepEqual(eventCalls,[8192]);
-// Clicking a stale menu command cannot create a custom translation overlay.
-toolbar.caption='bvl=menu&n=3';timers[0]();assert.equal(webs.length,1);
-translationLive=false;timers[0]();assert.ok(toolbar.removed);
-for(let i=0;i<5;i++)timers[0]();assert.equal(webs.length,1); // no translation anchor means no floating substitute
-translationLive=true;for(let i=0;i<5;i++)timers[0]();assert.equal(webs.length,2);
-cardLive=false;timers[0]();assert.ok(webs[1].removed);
-switches[0](false);
-console.log('ok 展开图标锚定原翻译按钮，原生全屏动作、UIAction 回退，无替代菜单/页面，失去锚点即移除');
+assert.ok(!code.includes('loadHTMLString'));assert.ok(!code.includes('BVLNativeLyricsControls'));
+const s=uiKit(),card=s.view(),show=s.view('UIControl','顯示歌詞');s.window.addSubview_(card);card.addSubview_(show);s.aliases.set('Lyrics_CardElementImpl.CardView',[card]);
+let refreshes=0;Object.assign(s.sandbox,{readerTargetOverride:'',nativeLanguageOverride:'',nativeTranslationActive:false,refreshCurrentLyrics:()=>refreshes++});
+vm.createContext(s.sandbox);vm.runInContext(code+'\ninstallNativeLyricsToolbar()',s.sandbox);
+const live=label=>s.all.find(v=>v.window()&&v.label===label);
+let translate=live('翻译歌词'),expand=live('打开原生全屏歌词');assert.ok(translate&&expand);assert.equal(translate.parent,card);assert.equal(expand.parent,card);
+assert.equal(s.press(expand),0);assert.equal(show.activated,1); // original sender route, no new controller
+s.press(translate);assert.ok(live('简体中文')&&live('繁體中文'));assert.equal(s.all.filter(v=>v.window()&&v.label==='简体中文').length,1);
+s.press(live('原文 / 关闭翻译'));assert.equal(s.sandbox.readerTargetOverride,'关闭');assert.equal(refreshes,1);assert.ok(!live('简体中文'));
+s.press(translate);assert.ok(live('简体中文'));s.press(live('繁體中文'));assert.equal(s.sandbox.readerTargetOverride,'繁體中文');
+const count=s.all.filter(v=>v.window()&&v.label==='翻译歌词').length;s.timers[0]();assert.equal(s.all.filter(v=>v.window()&&v.label==='翻译歌词').length,count);
+s.sandbox.toggle(false);assert.ok(!live('翻译歌词'));assert.ok(show.window());
+console.log('ok 纯 JS 原生目标动作、无翻译按钮卡片、原生全屏、菜单简繁唯一与关闭后重开、清理恢复');

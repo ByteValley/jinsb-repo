@@ -27,7 +27,7 @@ function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LR
     UNMutableNotificationContent: { alloc: () => ({ init: note }) },
     UNNotificationRequest: { requestWithIdentifier_content_trigger_: (i, c) => c },
     UNUserNotificationCenter: { currentNotificationCenter: () => ({ addNotificationRequest_withCompletionHandler_: r => S.notes.push(r.b), removeDeliveredNotificationsWithIdentifiers_() {} }) } };
-  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture, extra})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
+  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture, extra, searchTitle, searchCandidates})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
     onPrefs: f => { const previous = S.prefs; S.prefs = () => { if (previous) previous(); f(); }; }, onSwitch: f => { const previous = S.toggle; S.toggle = on => { if (previous) previous(on); f(on); }; }, after: (s, f) => { setTimeout(f, s * 1000 / 10); }, every: (s, f) => { timers.push(setInterval(f, s * 1000 / 10)); }, encodeURIComponent, decodeURIComponent });
   S.play = (title, artist, duration, e = 5, r = 1) => center.setNowPlayingInfo_({ title, artist, playbackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: e, MPNowPlayingInfoPropertyPlaybackRate: r });
   S.stop = () => timers.forEach(clearInterval); return S;
@@ -98,3 +98,18 @@ assert.equal(r[0], 'alpha'); assert.equal(r[1], 'A - X');
 assert.equal(r[2].helpers.extra({a:'alpha',r:' alpha ',b:'alpha'}),'');
 assert.equal(r[2].helpers.extra({a:'alpha',r:'pronunciation',b:'pronunciation'}),'pronunciation');
 console.log('ok 双行原文不重复，旧设置迁移、原文模式、相同译文和发音去重');
+
+// Synthetic version-tagged title: lookup keeps the remix tag, matching stays strict.
+s = start({ hits: {} });
+assert.equal(s.helpers.searchTitle('Example (DJ版)'), 'Example (DJ版)');
+assert.equal(s.helpers.searchTitle('Example (with Guest)'), 'Example');
+const lookupQueries=[];
+const candidate = await s.helpers.searchCandidates({title:'Example (DJ版)',artist:'Artist',duration:100,query:'Example (DJ版) Artist'},'fixture',async query=>{
+  lookupQueries.push(query);
+  return query.endsWith(' Artist') ? [] : [{title:'Example (DJ版)',artist:'Artist',duration:100}];
+});
+assert.deepEqual(lookupQueries,['Example (DJ版) Artist','Example (DJ版)']);
+assert.equal(candidate.length,1);
+assert.equal(s.helpers.score({title:'Example (DJ版)',artist:'Artist',duration:100},{title:'Example',artist:'Artist',duration:100}),0);
+assert.equal(s.helpers.score({title:'Example (DJ版)',artist:'Artist',duration:100},{title:'Example (DJ版)',artist:'Artist',duration:120}),0);
+s.stop();console.log('ok DJ/Live 搜索保留版本词、歌名回退搜索，继续拒绝原版和错时长');

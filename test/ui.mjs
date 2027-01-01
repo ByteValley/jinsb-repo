@@ -12,3 +12,6 @@ assert.equal(vm.runInContext('nativeLyricText("繁體中文","简体")',sandbox)
 assert.equal(vm.runInContext('nativeLyricText("翻譯","简体")',sandbox),'翻譯');
 sandbox.active=false;timers[0]();assert.equal(value,'測試');
 console.log('ok 原生文字转换保留属性、译文复用与关闭恢复，不增加原生页面控件');
+
+assert.equal(vm.runInContext('nativeLyricText("測試原文","简体",true)',sandbox),"测试原文");
+assert.equal(vm.runInContext('nativeLyricText("測試原文","简体",false)',sandbox),"測試原文");

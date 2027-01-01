@@ -8,11 +8,11 @@ function nativeChineseTarget() {
   const to = effectiveTranslate();
   return to === "简体中文" ? "简体" : to === "繁體中文" ? "繁体" : "";
 }
-function nativeLyricText(original, target) {
+function nativeLyricText(original, target, nativeRow = false) {
   if (!target) return original;
   // Only matched lyric rows may change; language labels and buttons stay native.
   const known = [...lines, ...(typeof rawLines === "undefined" ? [] : rawLines)].some(r => norm(r.a) === norm(original) || norm(script(r.a, "简体")) === norm(script(original, "简体")));
-  if (!known) return original;
+  if (!known && !nativeRow) return original;
   if (isChinese(original)) return script(original, target);
   const row = lines.find(r => norm(r.a) === norm(original) && r.b && isChinese(r.b));
   return row ? original + "\n" + script(row.b, target) : original;
@@ -33,12 +33,17 @@ function installNativeLyricControls() {
     labels.clear();
   }
   function poll() {
-    if(!active||!pref("fullscreenEntry")||(!pref("nativeAdapter")&&!nativeTranslationActive)){clear();return;}
+    if(!active||(!pref("nativePage")&&!pref("nativeAdapter")&&!nativeTranslationActive)){clear();return;}
     if(typeof views!=="function")return;
     try{
       const app=cls("UIApplication");if(app&&Number(app.sharedApplication().applicationState())!==0)return;
       const roots=[];for(const name of names)for(const root of views(name)||[])if(root.window()&&!roots.some(r=>r.hash()===root.hash()))roots.push(root);
       if(!roots.length)return;
+      // Enhanced rows have their own labels; this path is the native-lyrics fallback.
+      if(lines.length&&pref("nativePage")){clear();return;}
+      const owners=[];
+      for(const name of ["Lyrics_TextElementImpl.LyricsLabelsView","_TtC22Lyrics_TextElementImpl16LyricsLabelsView","Lyrics_TextComponentImpl.LyricsCell","_TtC24Lyrics_TextComponentImpl10LyricsCell"])
+        for(const owner of views(name)||[])if(owner.window()&&!owners.some(v=>v.hash()===owner.hash()))owners.push(owner);
       const target=nativeChineseTarget();
       for(const label of (views("UILabel")||[]).slice(0,200)){
         if(!roots.some(root=>label.isDescendantOfView_(root)))continue;
@@ -47,7 +52,8 @@ function installNativeLyricControls() {
         if(controlLabel)continue;
         const key=label.hash(),current=str(label.text());if(!current.trim())continue;
         const previous=labels.get(key),original=previous&&current===previous.rendered?previous.original:current;
-        const rendered=nativeLyricText(original,target);if(rendered!==current)setLabel(label,rendered,current);
+        const nativeRow=owners.some(owner=>label.isDescendantOfView_(owner));
+        const rendered=nativeLyricText(original,target,nativeRow);if(rendered!==current)setLabel(label,rendered,current);
         labels.set(key,{label,original,rendered});
       }
       for(const[key,entry]of labels)if(!entry.label.window())labels.delete(key);

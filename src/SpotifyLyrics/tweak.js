@@ -59,6 +59,7 @@ const simple = s => Array.from(str(s).normalize("NFKC")).map(c => T2S.get(c) || 
 const VERSION = /live|remix|\bdj\b|cover|伴奏|instrumental|karaoke|现场|演唱会|翻唱|纯音乐|加速|慢速|demo|acoustic/i;
 const plain = s => simple(s).replace(/\s*[(\[【「].*?[)\]】」]/g, "").replace(/\s+-\s+.*$/, "").trim() || simple(s).trim();
 const norm = s => plain(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s\p{P}\p{S}]/gu, "");
+const searchTitle = title => VERSION.test(simple(title)) ? simple(title).trim() : plain(title);
 const names = s => simple(s).split(/[,&\/、;，]|\bfeat\.?|\bft\.?/i).map(norm).filter(Boolean);
 
 function score(song, c) {
@@ -77,8 +78,28 @@ function score(song, c) {
   if (versionTags(c.title) !== versionTags(song.title)) return 0;
   return points;
 }
-function best(song, list) {
-  return list.map(c => ({ c, s: score(song, c) })).filter(x => x.s >= 4).sort((x, y) => y.s - x.s).map(x => x.c);
+function best(song, list, source = "") {
+  const ranked = list.map(c => ({ c, s: score(song, c) }));
+  if (source) {
+    song.matchTrace = song.matchTrace || [];
+    if (song.matchTrace.length < 12) song.matchTrace.push({ source, candidates: ranked.slice(0, 10).map(({ c, s }) => ({
+      title: c.title, artist: c.artist, duration: c.duration || null, score: s,
+      titleMatches: norm(song.title) === norm(c.title),
+      artistMatches: names(song.artist).some(a => names(c.artist).some(b => a === b)),
+      durationGap: song.duration && c.duration ? Math.abs(song.duration - c.duration) : null,
+      requestedVersion: (simple(song.title).match(VERSION) || [""])[0], candidateVersion: (simple(c.title).match(VERSION) || [""])[0]
+    })) });
+  }
+  return ranked.filter(x => x.s >= 4).sort((x, y) => y.s - x.s).map(x => x.c);
+}
+async function searchCandidates(song, source, fetchCandidates) {
+  const queries = [...new Set([song.query, searchTitle(song.title)].filter(Boolean))];
+  for (const query of queries) {
+    const list = await fetchCandidates(query);
+    const found = best(song, list, source);
+    if (found.length) return found;
+  }
+  return [];
 }
 
 // ---------- LRC ----------
@@ -121,8 +142,10 @@ function merge(lrc, translation, roma) {
 
 async function kugouSearch(song) {
   if (!song.kugou) {
-    const r = await get("https://mobiles.kugou.com/api/v3/search/song?" + q({ format: "json", keyword: song.query, page: 1, pagesize: 10, showtype: 1 }));
-    song.kugou = best(song, (((r || {}).data || {}).info || []).map(s => ({ hash: s.hash, title: s.songname, artist: s.singername, duration: s.duration, language: str((s.trans_param || {}).language) })));
+    song.kugou = await searchCandidates(song, "kugou", async query => {
+      const r = await get("https://mobiles.kugou.com/api/v3/search/song?" + q({ format: "json", keyword: query, page: 1, pagesize: 10, showtype: 1 }));
+      return (((r || {}).data || {}).info || []).map(s => ({ hash: s.hash, title: s.songname, artist: s.singername, duration: s.duration, language: str((s.trans_param || {}).language) }));
+    });
   }
   return song.kugou;
 }
@@ -130,9 +153,12 @@ async function kugouSearch(song) {
 // ---------- 歌词源：都是不需要请求头的 GET ----------
 const SOURCES = {
   async qq(song) {
-    const r = await get("https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?" + q({ format: "json", key: song.query }));
-    const list = (((r || {}).data || {}).song || {}).itemlist || [];
-    for (const c of best(song, list.map(s => ({ mid: s.mid, id: +s.id || 0, title: s.name, artist: s.singer }))).slice(0, 2)) {
+    const candidates = await searchCandidates(song, "qq", async query => {
+      const r = await get("https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?" + q({ format: "json", key: query }));
+      const list = (((r || {}).data || {}).song || {}).itemlist || [];
+      return list.map(s => ({ mid: s.mid, id: +s.id || 0, title: s.name, artist: s.singer }));
+    });
+    for (const c of candidates.slice(0, 2)) {
       const data = { req: { module: "music.musichallSong.PlayLyricInfo", method: "GetPlayLyricInfo", param: { songMID: c.mid, songID: c.id, trans: 1, roma: 1 } } };
       const l = ((await get("https://u.y.qq.com/cgi-bin/musicu.fcg?" + q({ format: "json", data: JSON.stringify(data) })) || {}).req || {}).data || {};
       const out = merge(unbase64(l.lyric), unbase64(l.trans), unbase64(l.roma));
@@ -142,9 +168,11 @@ const SOURCES = {
     return [];
   },
   async netease(song) {
-    const r = await get("https://music.163.com/api/cloudsearch/pc?" + q({ type: 1, limit: 10, offset: 0, s: song.query }));
-    const list = ((r || {}).result || {}).songs || [];
-    for (const c of best(song, list.map(s => ({ id: s.id, title: s.name, artist: (s.ar || []).map(x => x.name).join("/"), duration: (s.dt || 0) / 1000 }))).slice(0, 2)) {
+    const candidates = await searchCandidates(song, "netease", async query => {
+      const r = await get("https://music.163.com/api/cloudsearch/pc?" + q({ type: 1, limit: 10, offset: 0, s: query }));
+      return (((r || {}).result || {}).songs || []).map(s => ({ id: s.id, title: s.name, artist: (s.ar || []).map(x => x.name).join("/"), duration: (s.dt || 0) / 1000 }));
+    });
+    for (const c of candidates.slice(0, 2)) {
       const l = await get("https://music.163.com/api/song/lyric?" + q({ id: c.id, lv: -1, kv: -1, tv: -1, rv: -1 })) || {};
       const out = merge((l.lrc || {}).lyric, (l.tlyric || {}).lyric, (l.romalrc || {}).lyric);
       if (out.length) return out;
@@ -162,9 +190,9 @@ const SOURCES = {
     return [];
   },
   async lrclib(song) {
-    const list = await get("https://lrclib.net/api/search?" + q({ track_name: plain(song.title), artist_name: song.artist }));
+    const list = await get("https://lrclib.net/api/search?" + q({ track_name: searchTitle(song.title), artist_name: song.artist }));
     const found = (Array.isArray(list) ? list : []).filter(s => s.syncedLyrics).map(s => ({ title: s.trackName, artist: s.artistName, duration: s.duration, lrc: s.syncedLyrics }));
-    const c = best(song, found)[0];
+    const c = best(song, found, "lrclib")[0];
     return c ? merge(c.lrc) : [];
   },
 };
@@ -297,6 +325,7 @@ function save(key, rows) {
 }
 
 async function load(song, key) {
+  log("歌曲匹配输入", {title:song.title,artist:song.artist,duration:song.duration,query:song.query});
   const mine = ++job;
   let found = cache.get(key) || saved(key, song), from = "缓存";
   if (found && !usable(found, song)) { cache.delete(key); found = null; }
@@ -319,6 +348,7 @@ async function load(song, key) {
   }
   if (!rawLines.length) rawLines = found.map(r => Object.assign({}, r));
   lines = found; shown = null;
+  if (!found.length) log("歌词匹配失败详情", { title: song.title, artist: song.artist, duration: song.duration, query: song.query, sources: song.matchTrace || [] });
   dbg("时间轴", { count: found.length, first: found[0] ? found[0].t : null, last: found.length ? found[found.length - 1].t : null, position: position(), duration: song.duration, source: from });
   log(song.title + " - " + song.artist + "：" + (found.length ? from + "，" + found.length + " 行" : "没有找到歌词"));
   tick();
@@ -380,7 +410,7 @@ function capture(info) {
   track = key; currentSong = song; lines = []; rawLines = []; shown = null; job++; lastWriteError = "";
   dbg("播放采样", { timeField: explicitTime, position: elapsed, rate, duration: song.duration });
   if (!song.title || !song.artist) return;
-  song.query = plain(song.title) + " " + simple(song.artist).split(/[,&、;，]/)[0].trim();
+  song.query = searchTitle(song.title) + " " + simple(song.artist).split(/[,&、;，]/)[0].trim();
   after(0.3, () => { if (track === key && active) load(song, key); });
 }
 
@@ -463,7 +493,7 @@ every(5, () => {
   dbg("显示状态", { position: position(), rate, count: lines.length, first: lines[0] ? lines[0].t : null, current: line ? line.t : null, display: pref("display"), metadataMatches: matches });
 });
 check();
-log("Spotify 歌词增强 0.0.6 已载入");
+log("Spotify 歌词增强 0.0.7-js.2 已载入");
 
 function refreshCurrentLyrics() {
   if (!currentSong || !rawLines.length) return;
@@ -475,4 +505,5 @@ function refreshCurrentLyrics() {
 }
 installNativeLyricControls();
 installNativeLyricsToolbar();
+installNativeLyricsRows();
 
