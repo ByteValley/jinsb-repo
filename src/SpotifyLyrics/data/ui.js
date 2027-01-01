@@ -45,8 +45,7 @@ function installNativeLyricControls() {
       for(const name of ["Lyrics_TextElementImpl.LyricsLabelsView","_TtC22Lyrics_TextElementImpl16LyricsLabelsView","Lyrics_TextComponentImpl.LyricsCell","_TtC24Lyrics_TextComponentImpl10LyricsCell"])
         for(const owner of bvlViews(name)||[])if(owner.window()&&!owners.some(v=>v.hash()===owner.hash()))owners.push(owner);
       const target=nativeChineseTarget();
-      for(const label of (bvlViews("UILabel")||[]).slice(0,200)){
-        if(!roots.some(root=>label.isDescendantOfView_(root)))continue;
+      for(const label of (bvlViews("UILabel")||[]).filter(label=>roots.some(root=>label.isDescendantOfView_(root))).slice(0,200)){
         const controlClass=cls("UIControl");let ancestor=label,controlLabel=false;
         if(controlClass)for(let i=0;ancestor&&i<12;i++,ancestor=ancestor.superview())if(ancestor.isKindOfClass_(controlClass)){controlLabel=true;break;}
         if(controlLabel)continue;

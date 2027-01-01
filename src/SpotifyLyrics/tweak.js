@@ -9,6 +9,7 @@ const NOTE_ID = "com.bytevalley.spotify.lyrics.now";
 
 let active = true, center = null;
 let base = null, baseAt = 0, elapsed = 0, rate = 0;    // Spotify 最近一次上报
+let writing = false, metadataRepairs = 0;
 let wrote = false;                                    // 上次采集之后我们是否写回过
 let track = "", lines = [], rawLines = [], currentSong = null, shown = null, job = 0;
 const CACHE_REV = "3";
@@ -341,7 +342,8 @@ async function load(song, key) {
     }
     if (found.length) {
       rawLines = found.map(r => Object.assign({}, r));
-      lines = found.map(r => ({ t: r.t, a: r.a, b: "", r: "" })); shown = null; tick();       // 先显示原文，译文和发音随后补上
+      const initialScript=nativeChineseTarget()||pref("script"),japanese=isJapanese(found);
+      lines = found.map(r => ({ t: r.t, a: japanese?r.a:script(r.a,initialScript), b: "", r: "" })); shown = null; tick();       // 先显示原文，译文和发音随后补上
       try { found = await enrich(song, found); } catch (e) { log("补充译文或发音出错：" + e); found = lines; found.partial = true; }
       if (mine !== job) return;
       if (!found.partial) { save(key, found); cache.set(key, found); if (cache.size > 30) cache.delete(cache.keys().next().value); } }
@@ -387,7 +389,7 @@ function overlay(line) {
     info[K.artist] = supplement || (lineIdentity(track) !== lineIdentity(line.a) ? track : "");
   }
   else if (line && mode !== "通知") info[mode === "标题行" ? K.title : K.artist] = whole(line);
-  info[MARK] = 1;
+  info[MARK] = {version:2,originalTitle:base[K.title],originalArtist:base[K.artist],displayedTitle:info[K.title],displayedArtist:info[K.artist],elapsed:info[K.elapsed],rate:info[K.rate]};
   return info;
 }
 
@@ -416,8 +418,9 @@ function capture(info) {
 
 function write(line) {
   if (!base || !center) return false;
-  try { center.setNowPlayingInfo_(overlay(line)); wrote = true; lastWriteError = ""; return true; }
+  try { writing = true; center.setNowPlayingInfo_(overlay(line)); wrote = true; lastWriteError = ""; return true; }
   catch (e) { const message = str(e); if (message !== lastWriteError) { log("写回失败", message); lastWriteError = message; } return false; }
+  finally { writing = false; }
 }
 
 function notify(text) {
@@ -449,23 +452,56 @@ function restore() {
   unnotify(); shown = null;
 }
 
-// 挂钩只在主线程的调用上触发；Spotify 若在别的线程更新，由下面每秒一次的检查补上。
+// 挂钩只在主线程的调用上触发；Spotify 若在别的线程更新，由下面定期检查补上。
 hook("MPNowPlayingInfoCenter", "setNowPlayingInfo:", (self, orig, info) => {
-  if (!active || !info || info[MARK]) { orig(info); return; }
+  if (!active || !info || writing) { orig(info); return; }
   let out = info;
   try {
-    center = self; capture(info);
+    center = self; const source=sourceInfo(info);if(!source){orig(info);return;}capture(source);
     if (pref("display") !== "通知") { const line = lineNow(); if (line) { out = overlay(line); wrote = true; shown = whole(line); } else shown = null; }
   } catch (e) { log("读取播放信息出错：" + e); out = info; }
   orig(out);
 });
+// Spotify can copy our custom marker back while replacing title/artist or changing songs.
+// A write flag identifies our own calls; provenance recovers real track fields from copied dictionaries.
+function sourceInfo(info){
+  const marker=info[MARK];if(!marker)return info;
+  const out=Object.assign({},info);delete out[MARK];
+  if(marker&&marker.version===2){
+    const sameTitle=info[K.title]===marker.displayedTitle,sameArtist=info[K.artist]===marker.displayedArtist;
+    if(sameTitle)out[K.title]=marker.originalTitle;
+    if(sameArtist)out[K.artist]=marker.originalArtist;
+    if(base&&sameTitle&&sameArtist&&Number(info[K.elapsed])===Number(marker.elapsed)&&Number(info[K.rate])===Number(marker.rate))out[K.elapsed]=position();
+    return out;
+  }
+  if(!base){
+    // Migrate a legacy marker only when native song labels independently confirm both real fields.
+    const wanted=new Set([str(info[K.title]),str(info[K.artist])].filter(Boolean)),confirmed=new Set();
+    if(wanted.size===2)for(const label of bvlViews("UILabel")||[]){
+      const text=str(label.text()).trim();if(!wanted.has(text))continue;let v=label,inLyrics=false;
+      for(let i=0;v&&i<20;i++,v=v.superview())if(/lyric/i.test(str(v.class().description()))||str(v.accessibilityIdentifier()).startsWith("com.bytevalley.lyrics.")){inLyrics=true;break;}
+      if(!inLyrics)confirmed.add(text);
+    }
+    if(confirmed.size===2){log("播放信息校准","旧标记已通过原生曲目信息校准");return out;}
+    return null;
+  }
+  const ownsTitle=lines.some(row=>info[K.title]===row.a||info[K.title]===whole(row));
+  const ownsArtist=lines.some(row=>info[K.artist]===extra(row)||info[K.artist]===whole(row));
+  if(ownsTitle)out[K.title]=base[K.title];if(ownsArtist)out[K.artist]=base[K.artist];
+  if(ownsTitle&&ownsArtist)out[K.elapsed]=position();return out;
+}
 function check() {
   if (!active) return;
   try {
     if (!center) center = cls("MPNowPlayingInfoCenter").defaultCenter();
-    const info = center.nowPlayingInfo();
-    if (!info || info[MARK]) return;
-    if (!base || wrote || [K.title, K.artist, K.elapsed, K.rate].some(k => info[k] !== base[k])) { capture(info); shown = null; }
+    const info = center.nowPlayingInfo();if(!info)return;
+    const marker=info[MARK],ownSnapshot=marker&&marker.version===2&&base&&base[K.title]===marker.originalTitle&&base[K.artist]===marker.originalArtist&&info[K.title]===marker.displayedTitle&&info[K.artist]===marker.displayedArtist&&Number(info[K.elapsed])===Number(marker.elapsed)&&Number(info[K.rate])===Number(marker.rate)&&Number(info[K.duration])===Number(base[K.duration]);
+    if(!ownSnapshot){const source=sourceInfo(info);if(source&&(!base||wrote||[K.title,K.artist,K.elapsed,K.rate,K.duration].some(k=>source[k]!==base[k]))){capture(source);shown=null;}}
+    const line=lineNow();
+    if(base&&line&&pref("display")!=="通知"){
+      const expected=overlay(line);
+      if(info[K.title]!==expected[K.title]||info[K.artist]!==expected[K.artist])if(write(line)){shown=whole(line);metadataRepairs++;if(metadataRepairs===1||metadataRepairs%20===0)dbg("播放信息覆盖已修复",{title:base[K.title],repairs:metadataRepairs});}
+    }
   } catch (e) { dbg("检查播放信息出错", str(e)); }
 }
 
@@ -480,7 +516,7 @@ onSwitch(on => {
   if (on) { active = true; track = ""; check(); return; }
   active = false; job++; restore();
 });
-every(1, check);
+every(0.5, check);
 every(0.3, tick);
 every(5, () => {
   if (!active || !pref("debug") || !base) return;
@@ -493,7 +529,7 @@ every(5, () => {
   dbg("显示状态", { position: position(), rate, count: lines.length, first: lines[0] ? lines[0].t : null, current: line ? line.t : null, display: pref("display"), metadataMatches: matches });
 });
 check();
-log("Spotify 歌词增强 0.0.7-js.7 已载入");
+log("Spotify 歌词增强 0.0.7-js.8 已载入");
 
 function refreshCurrentLyrics() {
   cache.clear(); // A menu target change must not reuse rows enriched for a previous target.

@@ -5,7 +5,7 @@ const code = JSON.parse(fs.readFileSync(new URL('../' + repo.packages[0].file, i
 const b64 = s => Buffer.from(s).toString('base64'); const wait = ms => new Promise(r => setTimeout(r, ms));
 const LRC0 = '[00:00.00]作词 : 某人\n[00:01.00]line one\n[00:30.00]line two', TR0 = '[00:01.00]第一行\n[00:30.00]第二行';
 const disk = {};
-function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LRC0, TR = TR0, language = '国语' }) {
+function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LRC0, TR = TR0, language = '国语', uiLabels = [] }) {
   const P = { display: '歌手行', secondaryLine: '仅发音与译文', sources: 'qq+netease+kugou+lrclib', translate: '简体中文', machine: true, script: '原样', sound: '自动识别', offline: true, offset: 0, debug: false, ...prefs };
   const S = { writes: [], notes: [], urls: [], info: null, P }; const timers = []; let hooked; if (!keep) for (const k in disk) delete disk[k];
   const answer = u => { S.urls.push(decodeURIComponent(u));
@@ -27,7 +27,7 @@ function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LR
     UNMutableNotificationContent: { alloc: () => ({ init: note }) },
     UNNotificationRequest: { requestWithIdentifier_content_trigger_: (i, c) => c },
     UNUserNotificationCenter: { currentNotificationCenter: () => ({ addNotificationRequest_withCompletionHandler_: r => S.notes.push(r.b), removeDeliveredNotificationsWithIdentifiers_() {} }) } };
-  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture, extra, searchTitle, searchCandidates,setChineseTarget:value=>{readerTargetOverride=value;nativeLanguageOverride=value==='简体中文'?'简体':'繁体';refreshCurrentLyrics();}})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
+  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture, extra, searchTitle, searchCandidates,check,getSong:()=>currentSong,setChineseTarget:value=>{readerTargetOverride=value;nativeLanguageOverride=value==='简体中文'?'简体':'繁体';refreshCurrentLyrics();}})", { cls: n => C[n] || null, views:n=>n==="UILabel"?uiLabels:[], hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
     onPrefs: f => { const previous = S.prefs; S.prefs = () => { if (previous) previous(); f(); }; }, onSwitch: f => { const previous = S.toggle; S.toggle = on => { if (previous) previous(on); f(on); }; }, after: (s, f) => { setTimeout(f, s * 1000 / 10); }, every: (s, f) => { timers.push(setInterval(f, s * 1000 / 10)); }, encodeURIComponent, decodeURIComponent });
   S.play = (title, artist, duration, e = 5, r = 1) => center.setNowPlayingInfo_({ title, artist, playbackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: e, MPNowPlayingInfoPropertyPlaybackRate: r });
   S.stop = () => timers.forEach(clearInterval); return S;
@@ -115,3 +115,11 @@ assert.equal(s.helpers.score({title:'Example (DJ版)',artist:'Artist',duration:1
 s.stop();console.log('ok DJ/Live 搜索保留版本词、歌名回退搜索，继续拒绝原版和错时长');
 
 const immediate=start({hits:{qq:{name:'A',singer:'X'}},LRC:one('测试文字','下一段'),TR:'',delay:80,prefs:{display:'双行'}});immediate.play('A','X',100,1.5,0);await wait(600);assert.equal(immediate.info.title,'测试文字');immediate.helpers.setChineseTarget('繁體中文');assert.equal(immediate.info.title,'測試文字');immediate.helpers.setChineseTarget('简体中文');assert.equal(immediate.info.title,'测试文字');immediate.stop();console.log('ok 简繁点选立即更新共享播放信息，不等待曲库语种请求');
+
+// A native/background writer can preserve unknown keys while restoring real track fields.
+const overwriteHits={qq:{name:'A',singer:'X'}};const repair=start({hits:overwriteHits,prefs:{display:'双行'}});repair.play('A','X',100,5,0);await wait(180);const marker='com.bytevalley.lyrics';assert.equal(repair.info[marker].version,2);repair.info={...repair.info,title:'A',artist:'X'};repair.helpers.check();assert.equal(repair.info.title,'line one');assert.equal(repair.info.artist,'第一行');
+overwriteHits.qq={name:'B',singer:'Y'};repair.info={...repair.info,title:'B',artist:'Y',[E]:5};repair.helpers.check();assert.equal(repair.helpers.getSong().title,'B');await wait(180);assert.ok(repair.urls.some(u=>u.includes('B Y')));assert.equal(repair.info.title,'line one');repair.stop();console.log('ok 原生恢复标题仍保留标记时及时补回双行；带旧标记切歌仍正确检索新歌');
+const legacyHits={qq:{name:'A',singer:'X'}};const legacy=start({hits:legacyHits,prefs:{display:'双行'}});legacy.play('A','X',100,5,0);await wait(180);legacyHits.qq={name:'B',singer:'Y'};legacy.info={...legacy.info,title:'B',artist:'Y',[marker]:1};legacy.helpers.check();assert.equal(legacy.helpers.getSong().title,'B');legacy.stop();console.log('ok 旧版布尔标记不会让已有会话漏掉新曲目');
+
+const metadataLabel=(text,id)=>({text:()=>text,hash:()=>id,class:()=>({description:()=>"NativeTrackMetadataLabel"}),accessibilityIdentifier:()=>"",superview:()=>null});
+const bootstrap=start({hits:{qq:{name:'B',singer:'Y'}},uiLabels:[metadataLabel('B',1),metadataLabel('Y',2)],prefs:{display:'双行'}});bootstrap.info={title:'B',artist:'Y',playbackDuration:100,[E]:5,MPNowPlayingInfoPropertyPlaybackRate:0,[marker]:1};bootstrap.helpers.check();assert.equal(bootstrap.helpers.getSong().title,'B');await wait(180);assert.equal(bootstrap.info.title,'line one');bootstrap.stop();console.log('ok 升级首次遇到旧标记时，用原生曲目标签校准后重新检索');
