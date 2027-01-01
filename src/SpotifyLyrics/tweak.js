@@ -493,14 +493,21 @@ every(5, () => {
   dbg("显示状态", { position: position(), rate, count: lines.length, first: lines[0] ? lines[0].t : null, current: line ? line.t : null, display: pref("display"), metadataMatches: matches });
 });
 check();
-log("Spotify 歌词增强 0.0.7-js.6 已载入");
+log("Spotify 歌词增强 0.0.7-js.7 已载入");
 
 function refreshCurrentLyrics() {
+  cache.clear(); // A menu target change must not reuse rows enriched for a previous target.
   if (!currentSong || !rawLines.length) return;
   const mine = ++job;
+  const target=nativeChineseTarget();
+  if(target){
+    const japanese=isJapanese(rawLines),before=lines;
+    lines=rawLines.map(row=>{const previous=before.find(r=>r.t===row.t)||row;return {t:row.t,a:japanese?row.a:script(row.a,target),b:!japanese&&isChinese(row.a)?"":isChinese(previous.b||"")?script(previous.b,target):"",r:previous.r||row.r||""};});
+    shown=null;tick();log("简繁转换结果",{target,rows:lines.length,changed:lines.filter((r,i)=>r.a!==rawLines[i].a).length,stage:"即时"});
+  }
   enrich(currentSong, rawLines).then(updated => {
     if (mine !== job || !active) return;
-    lines = updated; shown = null; tick();
+    lines = updated; shown = null; tick();log("翻译结果已应用",{target:effectiveTranslate(),rows:lines.length,translated:lines.filter(r=>r.b).length});
   }).catch(e => log("切换翻译目标失败", str(e)));
 }
 installNativeLyricControls();

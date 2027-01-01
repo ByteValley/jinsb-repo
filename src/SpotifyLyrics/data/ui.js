@@ -19,7 +19,7 @@ function nativeLyricText(original, target, nativeRow = false) {
 }
 function installNativeLyricControls() {
   const labels = new Map(); let lastIssue = "";
-  const names = ["_TtC22Lyrics_CardElementImpl8CardView", "Lyrics_CardElementImpl.CardView", "_TtC22Lyrics_CardElementImpl15CardContentView", "_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView", "Lyrics_FullscreenElementPageImpl.FullscreenView"];
+  const names = ["Lyrics_NPVElementsKitImpl.LyricsElementWrapperView", "_TtC22Lyrics_CardElementImpl8CardView", "Lyrics_CardElementImpl.CardView", "_TtC22Lyrics_CardElementImpl15CardContentView", "_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView", "Lyrics_FullscreenElementPageImpl.FullscreenView"];
   function setLabel(label, text, current) {
     const styled = label.attributedText();
     if (styled && text.length === current.length) {
@@ -40,7 +40,7 @@ function installNativeLyricControls() {
       const roots=[];for(const name of names)for(const root of bvlViews(name)||[])if(root.window()&&!roots.some(r=>r.hash()===root.hash()))roots.push(root);
       if(!roots.length)return;
       // Enhanced rows have their own labels; this path is the native-lyrics fallback.
-      if(lines.length&&pref("nativePage")){clear();return;}
+      if(lines.length&&pref("nativePage")&&(bvlViews("UIScrollView")||[]).some(v=>str(v.accessibilityIdentifier())==="com.bytevalley.lyrics.rows"&&!v.isHidden()&&Number(v.alpha())>0.01&&roots.some(root=>v.isDescendantOfView_(root)))){clear();return;}
       const owners=[];
       for(const name of ["Lyrics_TextElementImpl.LyricsLabelsView","_TtC22Lyrics_TextElementImpl16LyricsLabelsView","Lyrics_TextComponentImpl.LyricsCell","_TtC24Lyrics_TextComponentImpl10LyricsCell"])
         for(const owner of bvlViews(name)||[])if(owner.window()&&!owners.some(v=>v.hash()===owner.hash()))owners.push(owner);

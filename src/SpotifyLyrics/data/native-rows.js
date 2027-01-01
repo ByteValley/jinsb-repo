@@ -5,7 +5,7 @@ function installNativeLyricsRows(){
   const fullNames=["Lyrics_FullscreenElementPageImpl.LyricsView","_TtC32Lyrics_FullscreenElementPageImpl10LyricsView"];
   const pageNames=["Lyrics_FullscreenElementPageImpl.FullscreenView","_TtC32Lyrics_FullscreenElementPageImpl14FullscreenView"];
   const textNames=["Lyrics_TextComponentImpl.LyricsView","_TtC24Lyrics_TextComponentImpl10LyricsView","Lyrics_TextElementImpl.LyricsTextView","_TtC22Lyrics_TextElementImpl14LyricsTextView"];
-  const cardNames=["Lyrics_CardElementImpl.CardView","_TtC22Lyrics_CardElementImpl8CardView"];
+  const cardNames=["Lyrics_NPVElementsKitImpl.LyricsElementWrapperView","Lyrics_CardElementImpl.CardView","_TtC22Lyrics_CardElementImpl8CardView"];
   const owned="com.bytevalley.lyrics.rows";
   function roots(names){const out=[];for(const name of names)for(const v of bvlViews(name)||[])if(v.window()&&!out.some(x=>x.hash()===v.hash()))out.push(v);return out;}
   function restore(entry){for(const item of entry.originals){item.view.setAlpha_(item.alpha);item.view.setUserInteractionEnabled_(item.interaction);}}

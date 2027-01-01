@@ -27,7 +27,7 @@ function start({ net = true, keep = false, hits, prefs = {}, delay = 0, LRC = LR
     UNMutableNotificationContent: { alloc: () => ({ init: note }) },
     UNNotificationRequest: { requestWithIdentifier_content_trigger_: (i, c) => c },
     UNUserNotificationCenter: { currentNotificationCenter: () => ({ addNotificationRequest_withCompletionHandler_: r => S.notes.push(r.b), removeDeliveredNotificationsWithIdentifiers_() {} }) } };
-  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture, extra, searchTitle, searchCandidates})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
+  S.helpers = vm.runInNewContext(code + "\n;({parse, score, merge, usable, position, capture, extra, searchTitle, searchCandidates,setChineseTarget:value=>{readerTargetOverride=value;nativeLanguageOverride=value==='简体中文'?'简体':'繁体';refreshCurrentLyrics();}})", { cls: n => C[n] || null, hook: (c, s, f) => { if (c === "MPNowPlayingInfoCenter") hooked = f; else S.uiHook = f; }, pref: k => P[k], log: (...a) => (S.log ||= []).push(a.join(' ')),
     onPrefs: f => { const previous = S.prefs; S.prefs = () => { if (previous) previous(); f(); }; }, onSwitch: f => { const previous = S.toggle; S.toggle = on => { if (previous) previous(on); f(on); }; }, after: (s, f) => { setTimeout(f, s * 1000 / 10); }, every: (s, f) => { timers.push(setInterval(f, s * 1000 / 10)); }, encodeURIComponent, decodeURIComponent });
   S.play = (title, artist, duration, e = 5, r = 1) => center.setNowPlayingInfo_({ title, artist, playbackDuration: duration, MPNowPlayingInfoPropertyElapsedPlaybackTime: e, MPNowPlayingInfoPropertyPlaybackRate: r });
   S.stop = () => timers.forEach(clearInterval); return S;
@@ -113,3 +113,5 @@ assert.equal(candidate.length,1);
 assert.equal(s.helpers.score({title:'Example (DJ版)',artist:'Artist',duration:100},{title:'Example',artist:'Artist',duration:100}),0);
 assert.equal(s.helpers.score({title:'Example (DJ版)',artist:'Artist',duration:100},{title:'Example (DJ版)',artist:'Artist',duration:120}),0);
 s.stop();console.log('ok DJ/Live 搜索保留版本词、歌名回退搜索，继续拒绝原版和错时长');
+
+const immediate=start({hits:{qq:{name:'A',singer:'X'}},LRC:one('测试文字','下一段'),TR:'',delay:80,prefs:{display:'双行'}});immediate.play('A','X',100,1.5,0);await wait(600);assert.equal(immediate.info.title,'测试文字');immediate.helpers.setChineseTarget('繁體中文');assert.equal(immediate.info.title,'測試文字');immediate.helpers.setChineseTarget('简体中文');assert.equal(immediate.info.title,'测试文字');immediate.stop();console.log('ok 简繁点选立即更新共享播放信息，不等待曲库语种请求');

@@ -15,3 +15,6 @@ console.log('ok 原生文字转换保留属性、译文复用与关闭恢复，�
 
 assert.equal(vm.runInContext('nativeLyricText("測試原文","简体",true)',sandbox),"测试原文");
 assert.equal(vm.runInContext('nativeLyricText("測試原文","简体",false)',sandbox),"測試原文");
+
+// Fetched rows alone do not prove an enhanced body was mounted; retain native-text conversion fallback.
+sandbox.active=true;const priorPref=sandbox.pref;sandbox.pref=k=>k==='nativePage'?true:priorPref(k);vm.runInContext('readerTargetOverride="简体中文";nativeLanguageOverride="简体"',sandbox);value='測試';timers[0]();assert.equal(value,'测试');console.log('ok 已获取歌词但正文覆盖层未挂上时仍转换原生歌词文字');
